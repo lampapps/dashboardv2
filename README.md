@@ -51,7 +51,7 @@ Do these steps as the user that will run the service, in the install directory.
    sudo deploy/install.sh
    ```
 
-   This runs a config check and then installs and starts a web service (gunicorn) and a timer that runs the periodic tasks every 5 minutes. The service runs as the invoking user, never root; use `--user NAME` if you are not running `sudo` from that user's session.
+   This runs a config check and then installs and starts a web service (gunicorn) and a timer that runs the periodic tasks every 5 minutes. The service runs as the invoking user, never root; use `--user NAME` if you are not running `sudo` from that user's session. To run every JABS component under one account, create it first (for example `sudo adduser jabs && sudo usermod -aG sudo,systemd-journal jabs`), install the dashboard as that user and pass `--user jabs`.
 
 6. **Check it.** Open `http://<this host>:5002/` and `/healthz`. In the console, tab `5` Service shows the units and follows their journal, and tab `1` shows each agent's last contact once it reports.
 
