@@ -9,13 +9,20 @@ import { bucketOf, agentHref, jobHref, groupByHost, groupKey } from "./shared.js
 const ATTENTION_RANK = { failed: 0, running: 1, stopped: 2, other: 3, purged: 4, success: 5 };
 
 const SORTERS = {
-  host: (a, b) => a.host.localeCompare(b.host) || a.agent.localeCompare(b.agent) || a.job_name.localeCompare(b.job_name),
-  job: (a, b) => a.job_name.localeCompare(b.job_name) || a.host.localeCompare(b.host) || a.agent.localeCompare(b.agent),
+  agent: (a, b) => a.agent.localeCompare(b.agent) || a.host.localeCompare(b.host) || a.job_name.localeCompare(b.job_name),
+  job: (a, b) => a.job_name.localeCompare(b.job_name) || a.agent.localeCompare(b.agent) || a.host.localeCompare(b.host),
   last: (a, b) => a.last_started_at - b.last_started_at,
   next: (a, b) => (a.next_event_at ?? Infinity) - (b.next_event_at ?? Infinity),
   status: (a, b) => ATTENTION_RANK[bucketOf(a.last_status)] - ATTENTION_RANK[bucketOf(b.last_status)]
     || b.last_started_at - a.last_started_at,
 };
+
+// Orders rows by the chosen column; ties always fall back to agent, then host, then job, whatever the direction.
+export function sortJobs(rows, key, dir) {
+  const compare = SORTERS[key] || SORTERS.last;
+  const sign = dir === "asc" ? 1 : -1;
+  return rows.sort((a, b) => sign * compare(a, b) || SORTERS.agent(a, b));
+}
 
 export function totalsText(counts) {
   const sums = { success: 0, purged: 0, failed: 0, stopped: 0, running: 0, other: 0 };
@@ -32,10 +39,10 @@ export function totalsText(counts) {
 
 function createRow() {
   const tr = el("tr");
-  const host = el("td", "col-host");
-  const hostLink = el("a", "host-name block-link");
-  const hostAgent = el("div", "sub");
-  host.append(hostLink, hostAgent);
+  const agent = el("td", "col-agent");
+  const agentLink = el("a", "agent-name block-link");
+  const agentHost = el("div", "sub");
+  agent.append(agentLink, agentHost);
   const job = el("td", "col-job");
   const jobLink = el("a", "job-name");
   job.append(jobLink);
@@ -63,8 +70,8 @@ function createRow() {
   recent.append(pips);
 
   const totals = el("td", "tnum");
-  tr.append(host, job, last, next, recent, totals);
-  tr._refs = { hostLink, hostAgent, jobLink, pill, when, lastDetail, lastError, progress, bar, nextTime, nextRel, pips, totals, pipSig: "" };
+  tr.append(agent, job, last, next, recent, totals);
+  tr._refs = { agentLink, agentHost, jobLink, pill, when, lastDetail, lastError, progress, bar, nextTime, nextRel, pips, totals, pipSig: "" };
   return tr;
 }
 
@@ -90,10 +97,10 @@ function updateGroupRow(tr, group) {
 function updateRow(tr, job, tz) {
   const r = tr._refs;
   const bucket = bucketOf(job.last_status);
-  setText(r.hostLink, job.host);
-  if (r.hostLink.getAttribute("href") !== agentHref(job.agent_id)) r.hostLink.href = agentHref(job.agent_id);
-  setText(r.hostAgent, job.agent === job.host ? "" : job.agent);
-  setHidden(r.hostAgent, job.agent === job.host);
+  setText(r.agentLink, job.agent);
+  if (r.agentLink.getAttribute("href") !== agentHref(job.agent_id)) r.agentLink.href = agentHref(job.agent_id);
+  setText(r.agentHost, job.agent === job.host ? "" : job.host);
+  setHidden(r.agentHost, job.agent === job.host);
   setText(r.jobLink, job.job_name || "(unnamed)");
   if (r.jobLink.getAttribute("href") !== jobHref(job.agent_id, job.job_key)) r.jobLink.href = jobHref(job.agent_id, job.job_key);
   setText(r.pill, job.last_status);
@@ -138,7 +145,7 @@ function updateRow(tr, job, tz) {
 }
 
 // Wires sorting on the table's [data-sort] buttons and renders rows into `body`.
-// With showHost false (a page about one agent) the Host column is hidden.
+// With showHost false (a page about one agent) the Agent column is hidden.
 export function createJobsTable({ table, body, empty, count, getTz, showHost = true }) {
   table.classList.toggle("no-host", !showHost);
   const state = {
@@ -146,7 +153,8 @@ export function createJobsTable({ table, body, empty, count, getTz, showHost = t
     filter: "",
     problemsOnly: false,
     group: "none",
-    sort: { key: readStore("sortKey") || "last", dir: readStore("sortDir") || "desc" },
+    // "host" is the key stored before the column was renamed.
+    sort: { key: { host: "agent" }[readStore("sortKey")] || readStore("sortKey") || "last", dir: readStore("sortDir") || "desc" },
   };
 
   function visible() {
@@ -156,9 +164,7 @@ export function createJobsTable({ table, body, empty, count, getTz, showHost = t
       if (state.problemsOnly && ["success", "purged", "running"].includes(bucketOf(j.last_status))) return false;
       return true;
     });
-    const compare = SORTERS[state.sort.key] || SORTERS.last;
-    const sign = state.sort.dir === "asc" ? 1 : -1;
-    return rows.sort((a, b) => sign * compare(a, b) || SORTERS.job(a, b));
+    return sortJobs(rows, state.sort.key, state.sort.dir);
   }
 
   function render(jobs) {

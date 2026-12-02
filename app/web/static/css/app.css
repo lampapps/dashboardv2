@@ -113,10 +113,10 @@ table.jobs { width: 100%; border-collapse: collapse; font-size: .9rem; }
 th[aria-sort="ascending"] .sort::after { content: " \25B2"; font-size: .7em; }
 th[aria-sort="descending"] .sort::after { content: " \25BC"; font-size: .7em; }
 .job-name { font-weight: 600; overflow-wrap: break-word; }
-.jobs td.col-host, .jobs td.col-job { min-width: 9rem; }
-.jobs.no-host .col-host { display: none; }
-a.host-name { color: var(--text); font-weight: 600; overflow-wrap: anywhere; }
-a.host-name:hover { color: var(--accent); }
+.jobs td.col-agent, .jobs td.col-job { min-width: 9rem; }
+.jobs.no-host .col-agent { display: none; }
+a.agent-name { color: var(--text); font-weight: 600; overflow-wrap: anywhere; }
+a.agent-name:hover { color: var(--accent); }
 .jobs tbody tr.group-row:hover { background: transparent; }
 .group-row td { background: var(--bg); padding: .4rem .6rem; }
 .group-name { font-weight: 700; margin-right: .6rem; }

@@ -8,7 +8,7 @@ import {
 import {
   bucketOf, agentHref, jobHref, agentLabel, groupByHost, groupKey, updateText, updatesBanner,
 } from "../../app/web/static/js/shared.js";
-import { totalsText } from "../../app/web/static/js/jobs-table.js";
+import { totalsText, sortJobs } from "../../app/web/static/js/jobs-table.js";
 
 // 2026-01-15 12:00:00 UTC = 17:30 in Asia/Kolkata
 const TS = Date.UTC(2026, 0, 15, 12, 0, 0) / 1000;
@@ -242,4 +242,15 @@ test("updatesBanner lists the dashboard and each agent that is behind", () => {
   assert.equal(
     updatesBanner({ dashboard: null, agents: [{ name: "dns", installed: "1.0.0", latest: "v1.1.0" }] }),
     "Updates available for dns (v1.0.0 \u2192 v1.1.0). Run the update command on each host.");
+});
+
+test("sortJobs orders by the column and breaks ties by agent, host, then job in either direction", () => {
+  const row = (agent, host, job_name, last_started_at) => ({ agent, host, job_name, last_started_at });
+  const rows = [row("b", "h1", "x", 5), row("a", "h2", "y", 5), row("a", "h2", "x", 5), row("a", "h1", "z", 9)];
+  const names = (list) => list.map((r) => `${r.agent}/${r.host}/${r.job_name}`);
+  assert.deepEqual(names(sortJobs([...rows], "last", "desc")), ["a/h1/z", "a/h2/x", "a/h2/y", "b/h1/x"]);
+  assert.deepEqual(names(sortJobs([...rows], "last", "asc")), ["a/h2/x", "a/h2/y", "b/h1/x", "a/h1/z"]);
+  assert.deepEqual(names(sortJobs([...rows], "agent", "asc")), ["a/h1/z", "a/h2/x", "a/h2/y", "b/h1/x"]);
+  assert.deepEqual(names(sortJobs([...rows], "agent", "desc")), ["b/h1/x", "a/h2/y", "a/h2/x", "a/h1/z"]);
+  assert.deepEqual(names(sortJobs([...rows], "unknown", "desc")), names(sortJobs([...rows], "last", "desc")));
 });
