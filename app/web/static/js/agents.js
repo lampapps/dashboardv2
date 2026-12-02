@@ -2,7 +2,7 @@ import {
   el, setText, setClass, setStyle, setTitle, setHidden, setData, readStore, writeStore, reconcile, getJson, poll,
   initThemeToggle, refreshRelative, fmtClock, fmtDateTime, fmtRelative, fmtShort, fmtTick, fmtPercent, jobConfigRows,
 } from "./ui.js";
-import { AGENT_STATUS_LABEL as STATUS_LABEL, agentHref, bucketOf, groupByHost, groupKey, HOST_SOURCE_LABEL, syncTimeline } from "./shared.js";
+import { AGENT_STATUS_LABEL as STATUS_LABEL, agentHref, bucketOf, groupByHost, groupKey, HOST_SOURCE_LABEL, syncTimeline, updateText } from "./shared.js";
 
 const $ = (id) => document.getElementById(id);
 const POLL_MS = 15000;
@@ -86,7 +86,7 @@ function updateCard(card, agent) {
   if (r.nameLink.getAttribute("href") !== agentHref(agent.id)) r.nameLink.href = agentHref(agent.id);
   setText(r.pill, STATUS_LABEL[agent.status]);
   setClass(r.pill, "pill pill-" + agent.status);
-  const meta = [agent.agent_type, agent.version ? "v" + agent.version : null];
+  const meta = [agent.agent_type, agent.version ? "v" + agent.version : null, updateText(agent.update)];
   if (agent.since && agent.status !== "up") meta.push(`${STATUS_LABEL[agent.status].toLowerCase()} since ${fmtShort(agent.since, state.tz)}`);
   setText(r.meta, meta.filter(Boolean).join(" · "));
 

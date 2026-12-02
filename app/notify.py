@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 
 from croniter import croniter
 
-from . import activity, db, mailer, status
+from . import activity, db, mailer, releases, status
 from .agents import resolve_hosts
 from .config import Config, ConfigError, load_agents
 
@@ -160,11 +160,19 @@ def digest_data(conn: sqlite3.Connection, cfg: Config, agents: list, since: floa
                             "end": _fmt(end, tz), "ongoing": ongoing, "duration": _duration(end - start),
                             "sort": start})
     outages.sort(key=lambda o: o["sort"])
+    updates = []
+    if cfg.updates.in_digest:
+        behind = releases.behind(conn, cfg, [agent.id for agent in agents])
+        if behind["dashboard"]:
+            updates.append({"label": "Dashboard", "installed": behind["dashboard"]["installed"],
+                            "latest": behind["dashboard"]["latest"]})
+        updates += [{"label": _label(hosts[a["id"]], a["name"]), "installed": a["installed"], "latest": a["latest"]}
+                    for a in behind["agents"]]
     return {
         "period_start": _fmt(since, tz), "period_end": _fmt(now, tz), "generated": _fmt(now, tz),
         "totals": totals, "per_agent": sorted(per_agent.values(), key=lambda a: (a["host"], a["agent"])),
         "problems": problems[:MAX_DIGEST_PROBLEMS], "problems_more": max(0, len(problems) - MAX_DIGEST_PROBLEMS),
-        "outages": outages,
+        "outages": outages, "updates": updates,
     }
 
 

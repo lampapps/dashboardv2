@@ -12,19 +12,32 @@ from textual.containers import Horizontal
 from textual.widgets import Button, DataTable, Static
 from textual.widgets.data_table import RowDoesNotExist
 
-from ... import config, maintenance, settings
+from ... import config, maintenance, releases, settings
 from ..app import Pane
 from ..logs import audit
 from ..util import ago, run_db
 
 
 def _states() -> dict:
-    """{agent id: {last_heartbeat, status}} from the database; empty when it does not exist or is too old."""
+    """{agent id: {last_heartbeat, status, version, update}} from the database; empty when it does not exist or is
+    too old. `update` is the newer release tag when the agent is behind, else ''."""
     if not settings.DB_PATH.exists():
         return {}
     try:
-        return run_db(lambda conn: {row["id"]: dict(row) for row in conn.execute(
-            "SELECT id, last_heartbeat, status FROM agents")})
+        cfg = config.load_config()
+    except config.ConfigError:
+        cfg = config.Config()
+
+    def read(conn) -> dict:
+        known = releases.stored(conn)
+        found = {}
+        for row in conn.execute("SELECT id, last_heartbeat, status, version, agent_type FROM agents"):
+            notice = releases.agent_notice(known, cfg, row["agent_type"], row["version"])
+            found[row["id"]] = {**dict(row), "update": notice["latest"] if notice and notice["available"] else ""}
+        return found
+
+    try:
+        return run_db(read)
     except sqlite3.Error:
         return {}
 
@@ -69,7 +82,8 @@ class AgentsPane(Pane):
 
     def on_mount(self) -> None:
         table = self.query_one(DataTable)
-        table.add_columns("Name", "Host", "State", "Grace", "Allowed IP", "Alerts", "Last contact", "Status")
+        table.add_columns("Name", "Host", "State", "Grace", "Allowed IP", "Alerts", "Last contact", "Status", "Version",
+                          "Update")
         self.set_interval(15, self._auto_refresh)
 
     def _auto_refresh(self) -> None:
@@ -102,7 +116,8 @@ class AgentsPane(Pane):
             state = states.get(agent.id, {})
             table.add_row(agent.name, agent.host or "-", "enabled" if agent.enabled else "DISABLED",
                           f"{agent.grace_minutes} min", agent.allowed_ip or "any", "on" if agent.offline_alerts else "off",
-                          ago(state.get("last_heartbeat")), state.get("status") or "-", key=agent.id)
+                          ago(state.get("last_heartbeat")), state.get("status") or "-", state.get("version") or "-",
+                          state.get("update") or "", key=agent.id)
         if keep is not None:
             try:
                 table.move_cursor(row=table.get_row_index(keep))

@@ -4,7 +4,7 @@ import sqlite3
 from typing import Optional
 from zoneinfo import ZoneInfo
 
-from . import activity, jobs, overview, storage
+from . import activity, jobs, overview, releases, storage
 from .agents import host_source, resolve_hosts
 from .config import AgentConfig, Config
 from .status import effective_status, evaluate, gap_end, timeline, uptime
@@ -19,6 +19,7 @@ class _Context:
     def __init__(self, conn: sqlite3.Connection, cfg: Config, now: float, hosts: dict):
         self.conn, self.cfg, self.now, self.hosts = conn, cfg, now, hosts
         self.gap = gap_end(conn)
+        self.known_releases = releases.stored(conn)
         self.states = {row["id"]: row for row in conn.execute(
             "SELECT id, version, agent_type, hostname, last_heartbeat, status, status_since FROM agents")}
         self.jobs_by_agent: dict = {}
@@ -64,6 +65,8 @@ def _card(ctx: _Context, agent: AgentConfig, start: float) -> dict:
         "last_heartbeat": heartbeat,
         "version": state["version"] if state else None,
         "agent_type": state["agent_type"] if state else None,
+        "update": releases.agent_notice(ctx.known_releases, ctx.cfg, state["agent_type"] if state else None,
+                                        state["version"] if state else None),
         "config": {
             "enabled": agent.enabled, "host": agent.host, "grace_minutes": agent.grace_minutes, "notes": agent.notes,
             "allowed_ip": agent.allowed_ip, "offline_alerts": agent.offline_alerts,

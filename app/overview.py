@@ -4,7 +4,7 @@ import sqlite3
 from typing import Optional
 from zoneinfo import ZoneInfo
 
-from . import activity, jobs
+from . import activity, jobs, releases
 from .agents import resolve_hosts
 from .config import AgentConfig, Config
 from .status import effective_status, gap_end
@@ -68,6 +68,7 @@ def build(conn: sqlite3.Connection, cfg: Config, configured: list, now: float, d
             "success_rate_7d": round(week_ok / judged, 4) if judged else None,
         },
         "agents": agents,
+        "updates": releases.behind(conn, cfg, [a.id for a in configured]),
         "activity": activity.activity(conn, tz, now, days, cfg.retention.runs_days),
         "jobs": rows,
     }

@@ -5,9 +5,19 @@ from pathlib import Path
 
 import pytest
 
-from app import settings
+from app import releases, settings, update
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+@pytest.fixture(autouse=True)
+def no_network_or_real_clone(monkeypatch, tmp_path_factory):
+    """The tick's release look-up must never reach GitHub, and updates never touch the developer's own clone."""
+    def offline(_url):
+        raise releases.ReleaseError("no network in tests")
+
+    monkeypatch.setattr(releases, "newest_tag", offline)
+    monkeypatch.setattr(update, "CODE_DIR", tmp_path_factory.mktemp("not-a-clone"))
 
 
 @pytest.fixture

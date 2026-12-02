@@ -126,6 +126,12 @@ class TestHealthEndpoint:
         assert body["hostname"]
         assert isinstance(body["error_event_count"], int)
 
+    def test_reports_whether_a_newer_release_exists(self, backend):
+        """Additive fields: the release check is off in the test home, so nothing is known and nothing is available."""
+        body = backend.get("/api/heartbeat").json()
+        assert body["update_available"] is False
+        assert "latest_version" in body
+
     def test_error_event_count_grows_with_error_events(self, backend, reporter):
         before = backend.get("/api/heartbeat").json()["error_event_count"]
         run_id = reporter.start()

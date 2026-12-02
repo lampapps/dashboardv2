@@ -18,6 +18,7 @@
       <a href="{{ url_for('pages.agents') }}"{% if page == 'agents' %} aria-current="page"{% endif %}>Agents</a>
     </nav>
     <div class="topbar-right">
+      {% if update_notice %}<span class="pill pill-stopped" title="Installed v{{ update_notice.installed }}. On the host, run: jabs-dashboard update">update {{ update_notice.latest }} available</span>{% endif %}
       <span id="updated" class="sub"></span>
       <button id="theme-toggle" class="btn" type="button">Light mode</button>
     </div>

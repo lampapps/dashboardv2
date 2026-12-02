@@ -29,5 +29,12 @@ Agent outages
 
 {% endfor %}
 {% endif %}
+{% if updates %}
+
+Updates available (run `update` on each host)
+{% for u in updates %}
+  {{ u.label }}: v{{ u.installed }} -> {{ u.latest }}
+{% endfor %}
+{% endif %}
 
 -- JABS dashboard, {{ generated }}

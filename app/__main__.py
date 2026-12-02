@@ -3,12 +3,13 @@
 import argparse
 import getpass
 import logging
+import subprocess
 import sys
 from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
-from . import config, db, mailer, maintenance, settings, tick
+from . import config, db, mailer, maintenance, releases, settings, tick, update
 
 
 def _cmd_initdb(_args: argparse.Namespace) -> int:
@@ -302,6 +303,90 @@ def _cmd_runs_delete(args: argparse.Namespace) -> int:
     return 0
 
 
+def _reinstall_units(base: str, old_commit: str) -> int:
+    """Reinstall the systemd units and the command when deploy/ changed, keeping the user already in use."""
+    from .admin import service  # pylint: disable=import-outside-toplevel  # plain module; keeps tick light
+
+    if not update.deploy_changed(old_commit):
+        print("The systemd units and the command are unchanged.")
+        return 0
+    command = service.install_command(base, service.installed_user(base))
+    print(f"deploy/ changed; reinstalling the units: {' '.join(command)}")
+    if subprocess.run(command, check=False).returncode != 0:
+        print("Reinstalling the units failed; run `sudo deploy/install.sh` yourself.", file=sys.stderr)
+        return 1
+    return 0
+
+
+def _cmd_update(args: argparse.Namespace) -> int:
+    """Needs no valid config: an update may be what fixes it. With units installed the services are stopped while
+    the tree is replaced and started again afterwards (through sudo), whatever the outcome."""
+    from .admin import service  # pylint: disable=import-outside-toplevel
+
+    try:
+        info = update.check()
+        print(f"Installed: {info['version']}" + (f" ({info['tag']})" if info["tag"] else f" (commit {info['commit'][:8]})"))
+        print(f"Latest release: {info['latest']}")
+        if args.check:
+            print("A newer release is available; run `update` to install it." if info["available"] else "Up to date.")
+            return 0
+        target = args.to or info["latest"]
+        if not args.to and not info["available"]:
+            print("Up to date.")
+            return 0
+        if not args.yes:
+            try:
+                answer = input(f"Install {target}? [y/N] ")
+            except (EOFError, KeyboardInterrupt):
+                answer = ""
+            if not answer.strip().lower().startswith("y"):
+                print("Cancelled.")
+                return 1
+        base = None if args.no_units else service.detect_base()
+        if base:
+            print(f"Stopping the services of {base} while the code is replaced ...")
+            subprocess.run(service.stop_command(base), check=False)
+        try:
+            old = update.apply(args.to, args.force)
+            code = 0
+            if old is not None and base:
+                code = _reinstall_units(base, old)
+            elif old is not None and update.deploy_changed(old):
+                print("deploy/ changed: run `sudo deploy/install.sh` to apply it to the systemd units and the command.")
+        finally:
+            if base:
+                print(f"Starting the services of {base} ...")
+                subprocess.run(service.start_command(base), check=False)
+        return code
+    except update.UpdateError as exc:
+        print(exc, file=sys.stderr)
+        return 1
+
+
+def _cmd_releases(args: argparse.Namespace) -> int:
+    cfg = config.load_config()
+    db.init_db()
+    conn = db.connect()
+    try:
+        if args.refresh:
+            releases.refresh(conn, cfg)
+        for row in releases.describe(conn, cfg):
+            checked = (datetime.fromtimestamp(row["checked_at"]).strftime("%Y-%m-%d %H:%M")
+                       if row["checked_at"] else "never")
+            note = row["error"] or ("no release tags yet" if row["checked_at"] and not row["latest_tag"] else "")
+            print(f"{row['component']}\t{row['latest_tag'] or '-'}\tchecked {checked}\t{note}\t{row['url']}")
+        behind = releases.behind(conn, cfg, [a.id for a in config.load_agents()])
+    finally:
+        conn.close()
+    if behind["dashboard"]:
+        print(f"behind\tdashboard\t{behind['dashboard']['installed']} -> {behind['dashboard']['latest']}")
+    for agent in behind["agents"]:
+        print(f"behind\t{agent['name']}\t{agent['installed']} -> {agent['latest']}")
+    if not behind["dashboard"] and not behind["agents"]:
+        print("nothing is known to be out of date")
+    return 0
+
+
 def _cmd_storage_usage(_args: argparse.Namespace) -> int:
     print("usage: python -m app storage purge [--source SOURCE] [--name NAME] --yes", file=sys.stderr)
     return 2
@@ -337,7 +422,7 @@ def build_parser() -> argparse.ArgumentParser:
     add("web", _cmd_web, "serve the web UI and agent API").add_argument(
         "--dev", action="store_true", help="Flask dev server instead of gunicorn")
     add("admin", _cmd_admin, "open the interactive administration console").add_argument(
-        "--unit", help="systemd unit name of this install, if it cannot be detected (e.g. jabs-dashboard-v2)")
+        "--unit", help="systemd unit name of this install, if it cannot be detected (e.g. jabs-dashboard)")
     add("tick", _cmd_tick, "run the periodic tasks once (driven by the systemd timer)").add_argument(
         "-v", "--verbose", action="store_true", help="print each task's duration and result")
     add("testmail", _cmd_testmail, "send a test message with the email settings")
@@ -352,6 +437,15 @@ def build_parser() -> argparse.ArgumentParser:
     add("orphans", _cmd_orphans, "list stored history that nothing configures any more (removed agents and jobs)")
     add("reset", _cmd_reset, "delete the database and recreate it empty").add_argument(
         "--yes", action="store_true", help="confirm deleting all history")
+    upd = add("update", _cmd_update, "install the newest release (a vMAJOR.MINOR.PATCH git tag), or check for one")
+    upd.add_argument("--check", action="store_true", help="only report whether a newer release exists")
+    upd.add_argument("--to", metavar="TAG", help="install this release instead (also to go back to an older one)")
+    upd.add_argument("--yes", action="store_true", help="do not ask for confirmation")
+    upd.add_argument("--force", action="store_true", help="also update a clone that is on a branch")
+    upd.add_argument("--no-units", action="store_true",
+                     help="leave the systemd units alone: do not stop, start or reinstall them")
+    add("releases", _cmd_releases, "show the newest release tags found on GitHub and what is out of date").add_argument(
+        "--refresh", action="store_true", help="look them up now instead of showing what the last tick stored")
 
     runs = add("runs", _cmd_runs_usage, "manage stored runs")
     runs_sub = runs.add_subparsers(dest="runs_command", metavar="subcommand")

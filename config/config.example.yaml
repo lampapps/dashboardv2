@@ -6,7 +6,7 @@ timezone: "America/New_York"
 
 server:
   host: "0.0.0.0"
-  port: 5002            # use 5000 once v2 replaces v1
+  port: 5002
   workers: 2
   threads: 2
 
@@ -57,3 +57,19 @@ retention:
   rollup_days: 365       # daily job-activity counts
   status_days: 365       # agent up/down history
   storage_days: 365      # storage samples
+
+# Update notices: about once a day the tick looks for the newest release tag (vMAJOR.MINOR.PATCH) of the dashboard and
+# of each agent type in their GitHub repositories (`git ls-remote`, so the host needs git and internet access) and
+# compares it with the version each one reports. The dashboard only shows the result; nothing is ever installed
+# or pushed to an agent. A repository without release tags, or an install made from a branch, is never flagged.
+updates:
+  check: true            # false turns the look-up off
+  in_digest: true        # list what is out of date in the digest email
+  # Built-in components: dashboard, snapshot, sync and dns (the agent types Snapshot, Sync and DNS Backup).
+  # Use a name to point one at another repository (for example a fork), or add a name for your own agent.
+  repos:
+#    - name: "snapshot"
+#      url: "https://github.com/example/jabs-snapshot-agent.git"
+#    - name: "myagent"
+#      url: "https://github.com/example/my-agent.git"
+#      agent_type: "My Agent"   # the agent_type it reports in its heartbeat

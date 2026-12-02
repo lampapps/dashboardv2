@@ -19,6 +19,8 @@ Replacement for the legacy dashboard (`../dashboard`, "v1"). Read-only web UI pl
 - `app/tick.py`: periodic tasks, run every 5 minutes by a systemd timer; each task does its own due-check and keeps its state in the `meta` table.
 - Email: `app/mailer.py` (SMTP send, templates in `app/mail_templates/`, `.txt` + `.html` pair per message) and `app/notify.py` (offline alerts and recovery from the logged `down`/`up` status, digest by cron schedule). Both run as tick tasks; `python -m app testmail` checks the settings.
 - Systemd units are templates in `deploy/`, rendered by `deploy/install.sh`.
+- Install and update: `deploy/bootstrap.sh` (identity block at the top), `deploy/install.sh`, `deploy/command.sh` and `app/update.py` are named after the component (`NAME`, default `jabs-dashboard`, directory `/opt/jabs-dashboard`); keep them idempotent and share nothing with another component but the `jabs` account. `update` only moves between release tags, refuses tracked changes or a branch (without `--force`), backs up the database before moving, and puts code and database back when `setup.sh` or the config check fails. It stops the services around the change and starts them again even on failure. The web UI never installs or changes anything; the console's Service tab runs the update in the terminal because `sudo` may prompt.
+- Release notices: `app/releases.py` looks the newest `vMAJOR.MINOR.PATCH` tag of the dashboard and each agent repository up with `git ls-remote` (https only) from a daily tick task, stores them in the `releases` table and compares them with the reported `version`; agents map by `agent_type`. It never installs anything and adds no endpoint or ingest field. Built-in repositories are in `releases.BUILTIN`; `updates.repos` in `config.yaml` overrides or adds.
 
 ## Conventions
 
@@ -33,6 +35,7 @@ Replacement for the legacy dashboard (`../dashboard`, "v1"). Read-only web UI pl
 - pytest (`requirements-dev.txt`). `tests/unit` is fast and isolated (use the `home` fixture; `tests/seed.py` writes agents, jobs, targets and runs straight into a test database). `tests/contract` is a black-box agent-API suite that starts the real app on a throwaway home and talks to it over HTTP.
 - `tests/js` holds Node's built-in `node --test` tests for the pure helpers in `static/js/ui.js` (pytest runs them when `node` is installed). Keep DOM-free logic in `ui.js` so it stays testable.
 - Add or update tests with every non-trivial change; run `.venv/bin/python -m pytest -q` before finishing.
+- An autouse fixture in `tests/unit/conftest.py` keeps the release look-up offline and points `update.CODE_DIR` at a non-git temp directory; tests of `newest_tag` use the saved original, and install tests set `JABS_UNIT_DIR` so they never see the host's units.
 
 ## JABS-wide conventions
 
@@ -45,6 +48,7 @@ These apply to every JABS component: this dashboard, `snapshot_agent`, `local_sy
 - **Admin console scope.** The console must keep everything it can do, including manual runs for any user's data (agents start them through a systemd run unit that has `--read-all`). It no longer needs a command-line equivalent for every function, but every existing CLI subcommand must stay doable in it (`TestParity`).
 - **Secrets and config.** Secrets only in the component's own `.env`, never hardcoded. Non-secret settings (jobs, schedules, paths) in YAML under `config/` with an example template checked in beside the real file.
 - **Version.** One `VERSION` file at the root of each component holds `MAJOR.MINOR.PATCH`; nothing else declares it. Every commit bumps it (PATCH for fixes, docs and tests; MINOR for a backward-compatible feature; MAJOR for a breaking change) and its message starts with the new number: `0.1.2 - <message>`.
+- **Install and update.** Agents are installed by their `deploy/bootstrap.sh` (as root, safe to re-run: the `jabs` account and its groups, prerequisites, a clone under `/opt/NAME` at the newest release tag, `setup.sh`, the `/usr/local/bin/NAME` command) and then by `deploy/install.sh` (systemd units). Everything an install owns is named after the agent or its directory (directory, venv, units, command), so agents on one host share only the `jabs` account. A release is a git tag `vMAJOR.MINOR.PATCH` equal to `VERSION`; installs sit at a tag and `update` only moves between tags, never unattended. Files a user edits are untracked, with an `*.example.*` beside them.
 - **Compatibility.** The dashboard's MAJOR number is the API version: a MAJOR change may break agents, MINOR only adds (endpoints, optional fields, opt-in features), PATCH fixes. Each agent's README lists the dashboard it works with under Requirements; see "Versioning and compatibility" in [docs/AGENTS_API_GUIDE.md](docs/AGENTS_API_GUIDE.md).
 - **Python agents.** PEP8, type hints on signatures, plain dicts for config and rows (no ORM or dataclasses for them), narrow `except` clauses, no new dependencies without asking. Reuse each component's own logger setup; never `print()` for anything but one-off CLI output.
 - **Bash agents** (`nas_sync_agent`, `dns_backup_agent`): `set -uo pipefail`, report to the dashboard and send email through their `jabs_client.py` and `emailer.py` (stdlib Python), and wrap those calls so a failure cannot abort the job.
@@ -53,7 +57,7 @@ These apply to every JABS component: this dashboard, `snapshot_agent`, `local_sy
 
 ### README layout
 
-Every component's README.md uses the same H2 headings in this order (loosely following the Standard Readme spec). Omit a section that does not apply; do not rename it. Component-specific topics go under `Usage` or `How it works` as H3.
+Every component's README.md uses the same H2 headings in this order (loosely following the Standard Readme spec). Omit a section that does not apply; do not rename it. Component-specific topics go under `Usage` or `How it works` as H3. A component whose README grows too long may move those sections into `docs/*.md` (one file per topic, named after the heading) and keep README.md to the description, `Requirements`, `Install` as a quick start, a `Documentation` table linking to `docs/`, `Development` and `License`; `snapshot_agent` does this.
 
 1. `# Name`, then a one-paragraph description and short bullets (standalone or not, scheduling, no GUI, etc.). No heading for this part.
 2. `## Requirements`

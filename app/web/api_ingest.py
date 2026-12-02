@@ -10,7 +10,7 @@ from typing import Optional
 from flask import Blueprint, current_app, jsonify, request
 from pydantic import ValidationError
 
-from .. import db, ingest, settings, storage
+from .. import db, ingest, releases, settings, storage
 from ..agents import AgentRegistry
 from ..config import AgentConfig
 
@@ -149,9 +149,12 @@ def heartbeat():
     """Health check polled by Uptime Kuma and other monitors; no key needed."""
     with closing(db.connect()) as conn:
         errors = conn.execute("SELECT COUNT(*) FROM events WHERE event_type = 'error'").fetchone()[0]
+        notice = releases.dashboard_notice(conn)
     return jsonify({
         "hostname": socket.gethostname(),
         "version": settings.VERSION,
         "status": "ok",
         "error_event_count": errors,
+        "latest_version": notice["latest"] if notice else None,
+        "update_available": bool(notice and notice["available"]),
     })

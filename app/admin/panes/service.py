@@ -1,6 +1,7 @@
-"""Service tab: state of the systemd units, start/stop/restart, and the live journal."""
+"""Service tab: state of the systemd units, start/stop/restart, installing them, updating, and the live journal."""
 
 import asyncio
+import sqlite3
 from typing import Optional
 
 from textual import on
@@ -10,21 +11,37 @@ from textual.containers import Horizontal
 from textual.widgets import Button, DataTable, RichLog, Static
 from textual.widgets.data_table import RowDoesNotExist
 
+from ... import releases, settings, update
 from .. import service
 from ..app import Pane
 from ..logs import audit
+from ..util import run_db
 
 REFRESH_S = 5
+
+
+def _update_note() -> str:
+    """A sentence about a newer dashboard release the last tick found, or ''."""
+    if not settings.DB_PATH.exists():
+        return ""
+    try:
+        notice = run_db(releases.dashboard_notice)
+    except sqlite3.Error:
+        return ""
+    if notice and notice["available"]:
+        return f" A newer release is available: {notice['latest']} (installed {notice['installed']}); press v to update."
+    return ""
 
 
 class ServicePane(Pane):
     TAB_ID = "service"
     TAB_TITLE = "5 Service"
     ACTIONS = {"service.start": "do_start", "service.stop": "do_stop", "service.restart": "do_restart",
-               "service.logs": "do_logs"}
+               "service.logs": "do_logs", "service.install": "do_install", "service.update": "do_update"}
     BINDINGS = [
         Binding("u", "start", "Start"), Binding("p", "stop", "Stop"), Binding("e", "restart", "Restart"),
-        Binding("l", "logs", "Follow journal"),
+        Binding("l", "logs", "Follow journal"), Binding("i", "install", "Install/reinstall"),
+        Binding("v", "update", "Update"),
     ]
 
     def __init__(self) -> None:
@@ -40,6 +57,8 @@ class ServicePane(Pane):
             yield Button("Stop", id="stop", variant="warning")
             yield Button("Restart", id="restart", variant="primary")
             yield Button("Follow journal", id="logs")
+            yield Button("Install / reinstall services", id="install")
+            yield Button("Update", id="update", variant="primary")
         yield RichLog(id="journal", wrap=True, markup=False, max_lines=2000)
 
     def on_mount(self) -> None:
@@ -69,10 +88,12 @@ class ServicePane(Pane):
         base = await self.admin.service_base()
         if base is None:
             table.clear()
-            note.update("No systemd unit for this install was found. Start the console with --unit NAME "
-                        "if it was installed under another name (see: systemctl list-unit-files 'jabs*').")
+            note.update("No systemd unit for this install was found. Press i to install the web service and the tick "
+                        "timer (asks for your password through sudo), or start the console with --unit NAME if it was "
+                        "installed under another name (see: systemctl list-unit-files 'jabs*').")
             return
-        note.update(f"Units for {base}. Changing them uses sudo, which asks for your password.")
+        note.update(f"Units for {base}. Changing them uses sudo, which asks for your password."
+                    + await asyncio.to_thread(_update_note))
         keep = self._selected_unit()
         rows = []
         for label, unit in service.unit_names(base):
@@ -112,6 +133,36 @@ class ServicePane(Pane):
 
     async def do_restart(self) -> None:
         await self._control("restart")
+
+    async def do_install(self) -> None:
+        await self.admin.reinstall_units()
+        await self.reload()
+
+    async def do_update(self) -> None:
+        try:
+            info = await asyncio.to_thread(update.check)
+        except update.UpdateError as exc:
+            await self.admin.error(str(exc))
+            return
+        if not info["available"]:
+            await self.admin.show("Update", f"Up to date: {info['version']} is the newest release ({info['latest']}).")
+            return
+        ok, _ = await self.admin.confirm(
+            "Update", f"Install {info['latest']} (installed: {info['version']})? The web service and the timer are "
+                      "stopped while the code is replaced and the database migrated (backed up first), then started "
+                      "again; the update is undone if the configuration no longer validates. It runs in the terminal "
+                      "because sudo asks for your password.", confirm="Update")
+        if not ok:
+            return
+        code = await self.admin.run_update()
+        audit("update", to=info["latest"], exit=code)
+        self.admin._unit_checked = False  # pylint: disable=protected-access  # the units may have been reinstalled
+        await self.reload()
+        if code != 0:
+            await self.admin.error(f"The update exited with status {code}; see the output above.")
+            return
+        await self.admin.show("Update", f"Updated to {info['latest']}. Quit and reopen the console to run the new "
+                                        f"version (installed before: {settings.VERSION}).")
 
     async def _stop_journal(self) -> None:
         if self._journal_task is not None:
@@ -159,6 +210,12 @@ class ServicePane(Pane):
 
     def action_restart(self) -> None:
         self.admin.spawn(self.do_restart)
+
+    def action_install(self) -> None:
+        self.admin.spawn(self.do_install)
+
+    def action_update(self) -> None:
+        self.admin.spawn(self.do_update)
 
     def action_logs(self) -> None:
         self.admin.spawn(self.do_logs)

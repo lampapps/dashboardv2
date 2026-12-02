@@ -2,7 +2,7 @@ import {
   el, setText, setClass, setTitle, readStore, writeStore, getJson, poll, refreshRelative, initThemeToggle,
   fmtClock, fmtDateTime, fmtDuration, fmtShort, fmtTick, fmtPercent, fmtBytes,
 } from "./ui.js";
-import { AGENT_STATUS_LABEL, HOST_SOURCE_LABEL, syncTimeline } from "./shared.js";
+import { AGENT_STATUS_LABEL, HOST_SOURCE_LABEL, syncTimeline, updateText } from "./shared.js";
 import { createActivityChart } from "./activity-chart.js";
 import { createJobsTable } from "./jobs-table.js";
 
@@ -36,7 +36,7 @@ function setCard(id, value, note, tone) {
 function render(data) {
   setText($("a-pill"), AGENT_STATUS_LABEL[data.status]);
   setClass($("a-pill"), "pill pill-" + data.status);
-  const meta = [`host ${data.host}`, data.agent_type, data.version ? "v" + data.version : null];
+  const meta = [`host ${data.host}`, data.agent_type, data.version ? "v" + data.version : null, updateText(data.update)];
   if (data.since && data.status !== "up") meta.push(`${AGENT_STATUS_LABEL[data.status].toLowerCase()} since ${fmtShort(data.since, state.tz)}`);
   setText($("a-meta"), meta.filter(Boolean).join(" · "));
 

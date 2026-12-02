@@ -13,7 +13,7 @@ from textual.binding import Binding
 from textual.containers import Horizontal
 from textual.widgets import Button, RichLog
 
-from ... import config, db, mailer, maintenance, notify, settings, tick
+from ... import config, db, mailer, maintenance, notify, releases, settings, tick
 from ..app import Pane
 from ..logs import audit
 from ..util import ago, run_db
@@ -39,11 +39,13 @@ class DiagnosticsPane(Pane):
         "tick": "do_tick", "testmail": "do_testmail", "web": "do_dev_server", "meta": "do_meta",
         "orphans": "do_orphans",
         "diagnostics.digest": "do_digest", "diagnostics.alert": "do_alert", "diagnostics.key": "do_key",
+        "diagnostics.releases": "do_releases",
     }
     BINDINGS = [
         Binding("t", "tick", "Run tick"), Binding("m", "testmail", "Test mail"), Binding("p", "digest", "Digest"),
         Binding("a", "alert", "Alert mail"), Binding("k", "key", "Check key"), Binding("e", "meta", "State"),
         Binding("w", "dev_server", "Dev server"), Binding("c", "clear", "Clear"), Binding("o", "orphans", "Orphans"),
+        Binding("u", "releases", "Releases"),
     ]
 
     def compose(self) -> ComposeResult:
@@ -55,6 +57,7 @@ class DiagnosticsPane(Pane):
             yield Button("Check key", id="key")
             yield Button("State", id="meta")
             yield Button("Orphans", id="orphans")
+            yield Button("Releases", id="releases")
             yield Button("Dev server", id="dev_server")
             yield Button("Clear", id="clear")
         yield RichLog(id="output", wrap=True, markup=False, highlight=False)
@@ -191,6 +194,28 @@ class DiagnosticsPane(Pane):
         self.heading("key check")
         self.say(f"  {config.describe_key_owner(result['agent'])}")
 
+    async def do_releases(self) -> None:
+        cfg, agents = await asyncio.to_thread(_config_and_agents)
+        ok, _ = await self.admin.confirm(
+            "Release check", "Look the newest release tags up on GitHub now (needs git and internet access)? Choose "
+            "Cancel to only show what the last tick stored.", confirm="Look up now")
+        if ok:
+            await asyncio.to_thread(run_db, releases.refresh, cfg)
+            audit("release check run manually")
+        rows = await asyncio.to_thread(run_db, releases.describe, cfg)
+        behind = await asyncio.to_thread(run_db, releases.behind, cfg, [a.id for a in agents])
+        self.heading("newest releases")
+        for row in rows:
+            checked = f"checked {ago(row['checked_at'])}" if row["checked_at"] else "never checked"
+            note = row["error"] or ("no release tags yet" if row["checked_at"] and not row["latest_tag"] else "")
+            self.say(f"  {row['component']:<10} {row['latest_tag'] or '-':<10} {checked}  {note}")
+        if behind["dashboard"]:
+            self.say(f"  BEHIND dashboard: {behind['dashboard']['installed']} -> {behind['dashboard']['latest']}")
+        for agent in behind["agents"]:
+            self.say(f"  BEHIND {agent['name']}: {agent['installed']} -> {agent['latest']}")
+        if not behind["dashboard"] and not behind["agents"]:
+            self.say("  nothing is known to be out of date")
+
     async def do_meta(self) -> None:
         items = await asyncio.to_thread(run_db, maintenance.meta_items)
         self.heading("internal state")
@@ -234,6 +259,9 @@ class DiagnosticsPane(Pane):
 
     def action_orphans(self) -> None:
         self.admin.spawn(self.do_orphans)
+
+    def action_releases(self) -> None:
+        self.admin.spawn(self.do_releases)
 
     def action_dev_server(self) -> None:
         self.admin.spawn(self.do_dev_server)

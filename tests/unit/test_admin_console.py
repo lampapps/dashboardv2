@@ -5,7 +5,7 @@ import asyncio
 import pytest
 from textual.widgets import Button, DataTable, Input, RichLog, Static, TabbedContent
 
-from app import config, db, mailer, settings
+from app import config, db, mailer, settings, update
 from app.admin import service
 from app.admin.app import AdminApp
 from app.admin.panes.database import DatabasePane
@@ -1114,5 +1114,86 @@ class TestService:
         async def scenario(app, pilot):
             app.spawn(app.restart_service)
             await wait_for(pilot, lambda: units == [("restart", "jabs-dashboard-v2.service")])
+
+        drive(scenario)
+
+class TestServiceUpdate:
+    @pytest.fixture
+    def pane(self, home, monkeypatch):
+        monkeypatch.setattr(service, "available", lambda: True)
+        monkeypatch.setattr(service, "detect_base", lambda override=None: "jabs-dashboard")
+        monkeypatch.setattr(service, "unit_status", lambda unit: {
+            "active": "active (running)", "enabled": "enabled", "since": "today", "next": "-"})
+
+    def test_up_to_date_says_so(self, pane, monkeypatch):
+        monkeypatch.setattr(update, "check", lambda: {"available": False, "version": "0.7.0", "latest": "v0.7.0"})
+
+        async def scenario(app, pilot):
+            await open_tab(pilot, "5")
+            await wait_for(pilot, lambda: table_rows(app, "units"))
+            app.query_one(ServicePane).query_one("#update", Button).press()
+            await wait_dialog(pilot, app, "Update")
+            assert "Up to date" in dialog_text(app)
+
+        drive(scenario)
+
+    def test_an_available_update_asks_then_runs_in_the_terminal(self, pane, monkeypatch):
+        monkeypatch.setattr(update, "check", lambda: {"available": True, "version": "0.7.0", "latest": "v0.8.0"})
+        ran = []
+
+        async def run_update(self):
+            ran.append(True)
+            return 0
+
+        monkeypatch.setattr(AdminApp, "run_update", run_update)
+
+        async def scenario(app, pilot):
+            await open_tab(pilot, "5")
+            await wait_for(pilot, lambda: table_rows(app, "units"))
+            app.query_one(ServicePane).query_one("#update", Button).press()
+            await wait_dialog(pilot, app, "Update")
+            await press(pilot, app, "cancel")
+            await pilot.pause(0.2)
+            assert ran == []
+            app.query_one(ServicePane).query_one("#update", Button).press()
+            await wait_dialog(pilot, app, "Update")
+            await press(pilot, app, "ok")
+            await wait_for(pilot, lambda: ran)
+            await wait_dialog(pilot, app, "Update")
+            assert "Updated to v0.8.0" in dialog_text(app)
+
+        drive(scenario)
+
+    def test_a_failed_update_is_reported(self, pane, monkeypatch):
+        monkeypatch.setattr(update, "check", lambda: {"available": True, "version": "0.7.0", "latest": "v0.8.0"})
+
+        async def run_update(self):
+            return 1
+
+        monkeypatch.setattr(AdminApp, "run_update", run_update)
+
+        async def scenario(app, pilot):
+            await open_tab(pilot, "5")
+            await wait_for(pilot, lambda: table_rows(app, "units"))
+            app.query_one(ServicePane).query_one("#update", Button).press()
+            await wait_dialog(pilot, app, "Update")
+            await press(pilot, app, "ok")
+            await wait_dialog(pilot, app, "Error")
+            assert "status 1" in dialog_text(app)
+
+        drive(scenario)
+
+    def test_a_check_failure_is_an_error_dialog(self, pane, monkeypatch):
+        def failing():
+            raise update.UpdateError("ls-remote failed")
+
+        monkeypatch.setattr(update, "check", failing)
+
+        async def scenario(app, pilot):
+            await open_tab(pilot, "5")
+            await wait_for(pilot, lambda: table_rows(app, "units"))
+            app.query_one(ServicePane).query_one("#update", Button).press()
+            await wait_dialog(pilot, app, "Error")
+            assert "ls-remote failed" in dialog_text(app)
 
         drive(scenario)

@@ -2,8 +2,10 @@
 
 import asyncio
 import getpass
+import re
 import sqlite3
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Optional
 
@@ -38,9 +40,9 @@ class Pane(Vertical):
         return self.app  # type: ignore[return-value]
 
 
-def _run_visible(command: list) -> int:
+def _run_visible(command: list, cwd: Optional[Path] = None) -> int:
     print(f"$ {' '.join(command)}")
-    code = subprocess.run(command, check=False).returncode
+    code = subprocess.run(command, check=False, cwd=cwd).returncode
     try:
         input("\nPress Enter to return to the console... ")
     except EOFError:
@@ -135,6 +137,16 @@ class AdminApp(App):
         command = service.control_command(action, unit)
         return self.run_external(lambda: _run_visible(command))
 
+    async def run_install(self, base: str, user: str) -> int:
+        command = service.install_command(base, user)
+        return self.run_external(lambda: _run_visible(command))
+
+    async def run_update(self) -> int:
+        """Run `update --yes` in the terminal so its sudo steps (stopping and starting the services) can ask for the
+        password."""
+        command = [sys.executable, "-m", "app", "update", "--yes"]
+        return self.run_external(lambda: _run_visible(command, cwd=settings.BASE_DIR))
+
     # ---------------------------------------------------------------- dialogs (await inside spawn)
 
     async def confirm(self, title: str, message: str, **options: Any) -> tuple:
@@ -176,3 +188,30 @@ class AdminApp(App):
         code = await self.run_systemctl("restart", f"{base}.service")
         await self.show("Restart the service", f"systemctl restart {base}.service "
                         + ("succeeded." if code == 0 else f"exited with status {code}."), error=code != 0)
+
+    async def reinstall_units(self) -> None:
+        """Run deploy/install.sh: the first install when no units exist, otherwise again keeping the installed user."""
+        if not await asyncio.to_thread(service.available):
+            await self.show("Install the services", "systemd is not available on this host. Run the dashboard with "
+                            "`python -m app web` and `python -m app tick` from another supervisor.")
+            return
+        detected = await self.service_base()
+        base = detected or self.unit or service.DEFAULT_BASE
+        current = service.installed_user(base) if detected else ""
+        verb = "Reinstall" if detected else "Install"
+
+        def check(values: dict) -> dict:
+            if values["user"] and not re.match(r"^[a-z_][a-z0-9_-]*$", values["user"]):
+                raise ValueError("unusual user name")
+            if values["user"] == "root":
+                raise ValueError("the service never runs as root")
+            return values
+
+        fields = [{"key": "user", "label": "Run as user", "kind": "text", "value": current or getpass.getuser()}]
+        values = await self.form(f"{verb} {base}", fields, check, verb)
+        if values is None:
+            return
+        code = await self.run_install(base, values["user"])
+        self._unit_checked = False  # look the units up again; a first install has just created them
+        await self.show(f"{verb} the services", "deploy/install.sh " + ("finished." if code == 0 else f"exited with status {code}."),
+                        error=code != 0)

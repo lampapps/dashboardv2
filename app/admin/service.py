@@ -3,12 +3,16 @@
 import os
 import shutil
 import subprocess
+from pathlib import Path
 from typing import Optional
 
 from .. import settings
 
 PROPERTIES = ("ActiveState", "SubState", "UnitFileState", "ActiveEnterTimestamp", "NextElapseUSecRealtime", "Result")
 ACTIONS = ("start", "stop", "restart")
+UNIT_DIR = Path("/etc/systemd/system")
+CODE_DIR = Path(__file__).resolve().parents[2]
+DEFAULT_BASE = "jabs-dashboard"
 
 
 def _run(args: list) -> subprocess.CompletedProcess:
@@ -81,3 +85,33 @@ def control_command(action: str, unit: str) -> list:
 
 def journal_command(unit: str) -> list:
     return ["journalctl", "-u", unit, "-f", "-n", "200", "-o", "short-iso", "--no-pager"]
+
+
+def installed_user(base: str) -> str:
+    """The user the installed web unit runs as, so a reinstall keeps it; empty when nothing is installed."""
+    try:
+        text = (UNIT_DIR / f"{base}.service").read_text(encoding="utf-8")
+    except OSError:
+        return ""
+    return next((line.partition("=")[2].strip() for line in text.splitlines() if line.startswith("User=")), "")
+
+
+def install_command(base: str, user: str) -> list:
+    """The command that (re)installs the units from this install's deploy/install.sh."""
+    command = [str(CODE_DIR / "deploy" / "install.sh"), "--name", base]
+    if user:
+        command += ["--user", user]
+    return command if os.geteuid() == 0 else ["sudo", *command]
+
+
+def _privileged(command: list) -> list:
+    return command if os.geteuid() == 0 else ["sudo", *command]
+
+
+def stop_command(base: str) -> list:
+    """Stops the web service and the tick timer and service, so nothing runs from the tree while it is replaced."""
+    return _privileged(["systemctl", "stop", f"{base}.service", f"{base}-tick.timer", f"{base}-tick.service"])
+
+
+def start_command(base: str) -> list:
+    return _privileged(["systemctl", "start", f"{base}.service", f"{base}-tick.timer"])

@@ -2,7 +2,7 @@ import {
   el, setText, setClass, readStore, writeStore, getJson, poll, refreshRelative,
   initThemeToggle, fmtClock, fmtDuration, fmtPercent,
 } from "./ui.js";
-import { bucketOf } from "./shared.js";
+import { bucketOf, updatesBanner } from "./shared.js";
 import { createActivityChart } from "./activity-chart.js";
 import { createJobsTable } from "./jobs-table.js";
 
@@ -76,6 +76,8 @@ function bannerList(data) {
     } else if (data.tick_age_s > TICK_STALE_S) {
       list.push(["warn", `Periodic tasks last ran ${fmtDuration(data.tick_age_s)} ago; check the timer.`]);
     }
+    const updates = updatesBanner(data.updates);
+    if (updates) list.push(["info", updates]);
   }
   return list;
 }

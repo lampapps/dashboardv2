@@ -6,7 +6,7 @@ from typing import Optional
 
 from flask import Flask, jsonify
 
-from .. import db, settings
+from .. import db, releases, settings
 from ..agents import AgentRegistry
 from ..config import Config, load_config
 
@@ -32,14 +32,27 @@ def create_app(cfg: Optional[Config] = None) -> Flask:
 
     @app.get("/healthz")
     def healthz():
-        """200 while the database is readable; reports how long ago the timer last ran."""
+        """200 while the database is readable; reports how long ago the timer last ran and whether a newer release exists."""
         try:
             with closing(db.connect()) as conn:
                 last_tick = db.get_meta(conn, "last_tick_ts")
+                notice = releases.dashboard_notice(conn)
         except Exception as exc:  # pylint: disable=broad-except
             app.logger.error("healthz database check failed: %s", exc)
             return jsonify({"status": "error"}), 503
         tick_age = None if last_tick is None else round(time.time() - float(last_tick))
-        return jsonify({"status": "ok", "version": settings.VERSION, "tick_age_s": tick_age})
+        return jsonify({"status": "ok", "version": settings.VERSION, "tick_age_s": tick_age,
+                        "latest_version": notice["latest"] if notice else None,
+                        "update_available": bool(notice and notice["available"])})
+
+    @app.context_processor
+    def dashboard_update():
+        """The dashboard's own notice for the top bar of every page; never breaks a page."""
+        try:
+            with closing(db.connect()) as conn:
+                notice = releases.dashboard_notice(conn)
+        except Exception:  # pylint: disable=broad-except  # a page must render even if the database is unreadable
+            return {"update_notice": None}
+        return {"update_notice": notice if notice and notice["available"] else None}
 
     return app

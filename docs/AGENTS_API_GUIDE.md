@@ -313,7 +313,16 @@ X-API-Key: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 
 ### 6. `GET /api/heartbeat`
 
-A health check for monitors such as Uptime Kuma. No key is needed. It returns `{"hostname", "version", "status": "ok", "error_event_count"}`. The dashboard's own `/healthz` is the lighter check for the web service.
+A health check for monitors such as Uptime Kuma. No key is needed. It returns `{"hostname", "version", "status": "ok", "error_event_count", "latest_version", "update_available"}`. `latest_version` is the newest release tag of the dashboard found on GitHub (for example `"v0.8.0"`, or `null` when none is known) and `update_available` is `true` when this dashboard is older than it; both were added in 0.7.0 and `/healthz` carries them too. The dashboard's own `/healthz` is the lighter check for the web service.
+
+## Update notices
+
+The dashboard shows when an agent is behind the newest release of its repository, without any new endpoint or field: about once a day it looks up the newest `vMAJOR.MINOR.PATCH` tag with `git ls-remote` and compares it with the `version` the agent last reported in a heartbeat or event. For that to work an agent must:
+
+- report `version` as the exact `MAJOR.MINOR.PATCH` of its `VERSION` file (no `v` prefix, no suffix); anything else is never flagged;
+- report `agent_type` as the name the dashboard maps to its repository: `Snapshot`, `Sync` or `DNS Backup` (compared case-insensitively). A different agent adds its own mapping under `updates.repos` in the dashboard's `config.yaml`.
+
+The dashboard only displays the result (Overview banner, agent cards, the digest); it never sends an update command to an agent. See [Update notices](update-notices.md).
 
 ## Data retention (dashboard side only)
 

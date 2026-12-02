@@ -143,6 +143,17 @@ MIGRATIONS: list[list[str]] = [
         )""",
         "CREATE INDEX idx_storage_samples_ts ON storage_samples(ts)",
     ],
+    [
+        # The newest release tag found on GitHub for the dashboard and each agent type, by the tick's daily look-up.
+        # A failed look-up keeps the previous latest_tag and records the error.
+        """CREATE TABLE releases (
+            component TEXT PRIMARY KEY,
+            url TEXT NOT NULL,
+            latest_tag TEXT,
+            checked_at REAL NOT NULL,
+            error TEXT
+        )""",
+    ],
 ]
 
 

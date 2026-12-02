@@ -35,6 +35,8 @@ COVERAGE = {
     "agent enable": "agents.enable",
     "agent disable": "agents.disable",
     "agent remove": "agents.remove",
+    "update": "service.update",
+    "releases": "diagnostics.releases",
 }
 # Subcommands that are not administration tasks.
 NOT_COVERED = {"admin"}

@@ -1,0 +1,50 @@
+# Usage
+
+## Web pages
+
+| Page | What it shows |
+| --- | --- |
+| Overview (`/`) | Metrics, Job Activity chart, jobs table (host, job, last, next and previous run; sort or group by host), storage over time (the drives and S3 buckets set in `config.yaml`), status badges, a banner when something is [out of date](update-notices.md) |
+| Agents (`/agents`) | One card per agent, grouped by host: up/down history, uptime, read-only configuration |
+| Agent (`/agents/<agent id>`) | That agent's jobs, activity and history |
+| Job (`/agents/<agent id>/jobs/<job id>`) | Run history with filters and paging, duration and size trend, a run's events |
+
+Light and dark themes follow the toggle in the top bar. `/healthz` returns `{"status": "ok", ...}` for monitors.
+
+## Commands
+
+Run as `jabs-dashboard <command>` (or `.venv/bin/python -m app <command>` in the install directory). The [admin console](admin-console.md) can do everything below; destructive commands here need `--yes`.
+
+| Command | Purpose |
+| --- | --- |
+| `initdb` | Create or upgrade the database schema (safe to repeat) |
+| `config` | Validate `config.yaml` and `agents.yaml` |
+| `admin [--unit NAME]` | Open the interactive [administration console](admin-console.md) |
+| `web [--dev]` | Serve the UI and API (gunicorn, or Flask's server with `--dev`) |
+| `tick [-v]` | Run the periodic tasks once (the timer does this); `-v` prints each task's time and result |
+| `update [--check] [--to TAG] [--yes] [--force] [--no-units]` | Install the newest release; see [Updating](updating.md) |
+| `releases [--refresh]` | Show the newest release of each component and what is out of date; `--refresh` looks them up now |
+| `testmail` | Send a test message with the email settings |
+| `agent add NAME [--host HOST] [--grace-minutes N] [--notes TEXT] [--allowed-ip IP]` | Register an agent and print its key once |
+| `agent list`, `agent enable NAME`, `agent disable NAME` | Manage the registry; a disabled agent's key is rejected |
+| `agent set NAME [--host H] [--grace-minutes N] [--notes T] [--allowed-ip IP] [--alerts/--no-alerts]` | Change an agent's settings (an empty `--allowed-ip ''` clears the restriction) |
+| `agent rename NAME NEW_NAME` | Change an agent's name; only the label changes, its id, key, settings and history stay and the agent needs no change. Refused when `NEW_NAME` is registered |
+| `agent adopt` | Give an id to every agent in `agents.yaml` that lacks one (needed once after upgrading from 0.4) |
+| `agent rekey NAME` | Issue a new API key for an agent (printed once); the old key stops working at once, the id, name and history stay |
+| `agent check-key` | Find which agent an API key belongs to, and whether it would be accepted; the key is read from a hidden prompt, or from stdin when piped (`echo "$KEY" \| ... agent check-key`) |
+| `agent remove NAME --yes [--purge-history]` | Delete an agent from the registry; `--purge-history` also deletes its runs, status and storage samples |
+| `orphans` | List stored history that nothing configures any more: agents removed from `agents.yaml`, and jobs an agent no longer reports |
+| `backup [--dest FILE]` | Consistent copy of the database, safe while running |
+| `restore FILE --yes` | Replace the database with a backup; the current one is first saved as `pre-restore-<time>.sqlite` |
+| `vacuum` | Reclaim free space in the database file |
+| `check-db` | Integrity check, size and row counts (exit status 1 when problems are found) |
+| `meta` | Show internal state such as the last tick and digest times |
+| `runs list --agent NAME [--job JOB] [--limit N]` | List an agent's stored runs with their ids, newest first; `JOB` is a job id or a unique job name |
+| `runs delete --id ID [--id ID ...] --yes` | Delete specific runs (and their events) by id |
+| `runs delete --agent NAME [--job JOB] --yes` | Delete all of an agent's stored runs, or one job's |
+| `storage purge [--source S] [--name N] --yes` | Delete stored storage samples, all or for one source or name |
+| `reset --yes` | Delete the database and all history |
+
+## Periodic tasks
+
+The timer runs `python -m app tick` every 5 minutes: daily rollup, agent status changes, alerts, digest, drive and S3 sampling, the daily release look-up, and deleting runs and events older than `retention.runs_days` (their per-day counts stay for `rollup_days`) and old status and storage data. A failing task is logged and does not stop the others.

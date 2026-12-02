@@ -165,6 +165,35 @@ class RetentionConfig(_Model):
     storage_days: int = Field(365, ge=1)
 
 
+class UpdateRepo(_Model):
+    """A repository to look for release tags in: a built-in component (by name) with another URL, or a custom one."""
+
+    name: str = Field(pattern=r"^[a-z][a-z0-9_-]{0,39}$")
+    url: str = Field(max_length=300)
+    agent_type: str = Field("", max_length=100)   # the agent_type its agents report; blank = unchanged
+
+    @field_validator("url")
+    @classmethod
+    def _https_only(cls, value: str) -> str:
+        if not re.match(r"^https://[^\s/]+/\S+$", value):
+            raise ValueError("must be an https:// URL of a git repository")
+        return value
+
+
+class UpdatesConfig(_Model):
+    check: bool = True        # look for newer release tags on GitHub about once a day (never installs anything)
+    in_digest: bool = True    # mention what is out of date in the digest email
+    repos: list[UpdateRepo] = Field(default_factory=list)
+
+    @field_validator("repos")
+    @classmethod
+    def _unique_names(cls, value: list) -> list:
+        names = [repo.name for repo in value]
+        if len(set(names)) != len(names):
+            raise ValueError("repository names must be unique")
+        return value
+
+
 class Config(_Model):
     timezone: str = "UTC"
     server: ServerConfig = Field(default_factory=ServerConfig)
@@ -172,6 +201,7 @@ class Config(_Model):
     storage: StorageConfig = Field(default_factory=StorageConfig)
     email: EmailConfig = Field(default_factory=EmailConfig)
     retention: RetentionConfig = Field(default_factory=RetentionConfig)
+    updates: UpdatesConfig = Field(default_factory=UpdatesConfig)
 
     @field_validator("timezone")
     @classmethod

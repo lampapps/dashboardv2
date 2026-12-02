@@ -61,6 +61,19 @@
   </table>
   {% endif %}
 
+  {% if updates %}
+  <h3 style="margin-bottom: .25rem;">Updates available</h3>
+  <table style="border-collapse: collapse; font-size: 14px;">
+    {% for u in updates %}
+    <tr style="border-top: 1px solid #e5e9ee;">
+      <td style="padding: 3px 16px 3px 0;">{{ u.label }}</td>
+      <td style="padding: 3px 0;">v{{ u.installed }} &rarr; <strong>{{ u.latest }}</strong></td>
+    </tr>
+    {% endfor %}
+  </table>
+  <p style="color: #5d6b7a; margin-top: .25rem;">Run the update command on each host.</p>
+  {% endif %}
+
   <p style="color: #9aa7b4; font-size: 12px;">JABS dashboard, {{ generated }}</p>
 </body>
 </html>

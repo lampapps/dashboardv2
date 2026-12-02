@@ -1,14 +1,23 @@
 #!/usr/bin/env bash
 # First-time setup: venv, dependencies, config files from the examples, empty database.
 # Safe to re-run; never overwrites existing files.
-# Usage: ./setup.sh [--dev]     (--dev also installs the test dependencies)
+# Usage: ./setup.sh [--dev] [--quiet]   (--dev also installs the test dependencies; --quiet skips the next-steps text)
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")"
 DEV=0
-[[ ${1:-} == "--dev" ]] && DEV=1
+QUIET=0
+for arg in "$@"; do
+    case "$arg" in
+        --dev) DEV=1 ;;
+        --quiet) QUIET=1 ;;
+        *) echo "Usage: ./setup.sh [--dev] [--quiet]" >&2; exit 2 ;;
+    esac
+done
 
 die() { echo "error: $*" >&2; exit 1; }
+
+[[ $EUID -ne 0 ]] || die "do not run setup.sh as root: it would leave root-owned files the service cannot write (run it as the user that owns the install)"
 
 python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' \
     || die "Python 3.11 or newer is required"
@@ -36,11 +45,13 @@ mkdir -p data
 .venv/bin/python -m app config
 .venv/bin/python -m app initdb
 
+((QUIET)) && exit 0
 cat <<EOF
 
 Next steps:
-  1. Edit config/config.yaml (timezone, drives, badges) and .env (secrets).
-  2. Register an agent:   .venv/bin/python -m app agent add NAME
-  3. Try it:              .venv/bin/python -m app web --dev
-  4. Install services:    sudo deploy/install.sh
+  1. Open admin console - .venv/bin/python -m app admin
+  2. Edit config/config.yaml (timezone, drives, badges) and .env (secrets).
+  3. Register an agent
+  4. Try it:              .venv/bin/python -m app web --dev
+  5. Install services:    sudo deploy/install.sh
 EOF

@@ -5,7 +5,9 @@ import {
   fmtDateTime, fmtClock, fmtShort, fmtDayLabel, fmtDuration, fmtRelative, fmtPercent, fmtBytes, fmtTick,
   niceByteTicks, tickValues, reconcile, singlePointRange, jobConfigRows,
 } from "../../app/web/static/js/ui.js";
-import { bucketOf, agentHref, jobHref, agentLabel, groupByHost, groupKey } from "../../app/web/static/js/shared.js";
+import {
+  bucketOf, agentHref, jobHref, agentLabel, groupByHost, groupKey, updateText, updatesBanner,
+} from "../../app/web/static/js/shared.js";
 import { totalsText } from "../../app/web/static/js/jobs-table.js";
 
 // 2026-01-15 12:00:00 UTC = 17:30 in Asia/Kolkata
@@ -222,4 +224,22 @@ test("singlePointRange gives a lone run a window and leaves real spans to the ch
   assert.deepEqual(singlePointRange([1000, 1180]), { min: undefined, max: undefined });
   assert.deepEqual(singlePointRange([]), { min: undefined, max: undefined });
   assert.deepEqual(singlePointRange([5], 60, 600), { min: -295, max: 305 });
+});
+
+test("updateText names the newest release only when the agent is behind", () => {
+  assert.equal(updateText({ available: true, installed: "0.1.0", latest: "v0.2.0" }), "update v0.2.0 available");
+  assert.equal(updateText({ available: false, latest: "v0.2.0" }), null);
+  assert.equal(updateText(null), null);
+  assert.equal(updateText(undefined), null);
+});
+
+test("updatesBanner lists the dashboard and each agent that is behind", () => {
+  assert.equal(updatesBanner(null), null);
+  assert.equal(updatesBanner({ dashboard: null, agents: [] }), null);
+  assert.equal(
+    updatesBanner({ dashboard: { installed: "0.7.0", latest: "v0.8.0" }, agents: [{ name: "snap", installed: "0.9.0", latest: "v0.10.0" }] }),
+    "Updates available for the dashboard (v0.7.0 \u2192 v0.8.0), snap (v0.9.0 \u2192 v0.10.0). Run the update command on each host.");
+  assert.equal(
+    updatesBanner({ dashboard: null, agents: [{ name: "dns", installed: "1.0.0", latest: "v1.1.0" }] }),
+    "Updates available for dns (v1.0.0 \u2192 v1.1.0). Run the update command on each host.");
 });

@@ -21,6 +21,19 @@ export const HOST_SOURCE_LABEL = {
 // "host / agent", or just the one name when they are the same.
 export const agentLabel = (host, agent) => (host === agent ? agent : `${host} / ${agent}`);
 
+// "update v0.9.1 available" for an agent card's meta line, or null when it is not behind. The dashboard only shows
+// this; the update itself is run on the agent's host.
+export const updateText = (update) => (update && update.available ? `update ${update.latest} available` : null);
+
+// The Overview banner for what is out of date, or null. `updates` is {dashboard: notice|null, agents: [...]}.
+export function updatesBanner(updates) {
+  if (!updates) return null;
+  const parts = [];
+  if (updates.dashboard) parts.push(`the dashboard (v${updates.dashboard.installed} \u2192 ${updates.dashboard.latest})`);
+  (updates.agents || []).forEach((a) => parts.push(`${a.name} (v${a.installed} \u2192 ${a.latest})`));
+  return parts.length ? `Updates available for ${parts.join(", ")}. Run the update command on each host.` : null;
+}
+
 export const groupKey = (item) => "\u0001group\u0000" + item.host;
 
 // Inserts a {group: true, host, count, ...summarize(members)} header before each host's rows.
