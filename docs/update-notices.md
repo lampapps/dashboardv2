@@ -10,7 +10,7 @@ About once a day the tick runs `git ls-remote --tags` for the dashboard and for 
 | --- | --- | --- |
 | Dashboard | `lampapps/dashboardv2` | its own `VERSION` |
 | Snapshot agent | `lampapps/jabs-snapshot-agent` | heartbeat `agent_type` `Snapshot` |
-| Sync agent | `lampapps/jabs-sync-agent` | heartbeat `agent_type` `Sync` |
+| Sync agent | `lampapps/sync_agent` | heartbeat `agent_type` `Sync` |
 | DNS backup agent | `lampapps/jabs-dns-backup-agent` | heartbeat `agent_type` `DNS Backup` |
 
 A component is flagged only when its repository has release tags and the reported version is an exact `MAJOR.MINOR.PATCH` lower than the newest tag. A repository without tags, an install made from a branch, or an agent that reports no or an unrecognised version is never flagged.

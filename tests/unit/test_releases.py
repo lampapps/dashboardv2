@@ -131,7 +131,7 @@ class TestRefresh:
         outcome = releases.refresh(conn, cfg, now=2.0)
         assert outcome["sync"] == "no answer"
         assert releases.stored(conn)["sync"] == {
-            "component": "sync", "url": "https://github.com/lampapps/jabs-sync-agent.git", "latest_tag": "v1.0.0",
+            "component": "sync", "url": "https://github.com/lampapps/sync_agent.git", "latest_tag": "v1.0.0",
             "checked_at": 2.0, "error": "no answer"}
 
     def test_one_failing_component_does_not_stop_the_others(self, conn, cfg, monkeypatch):

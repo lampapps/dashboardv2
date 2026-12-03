@@ -18,7 +18,7 @@ BUILTIN = {
     "dashboard": {"label": "Dashboard", "url": "https://github.com/lampapps/dashboardv2.git", "agent_type": ""},
     "snapshot": {"label": "Snapshot agent", "url": "https://github.com/lampapps/jabs-snapshot-agent.git",
                  "agent_type": "Snapshot"},
-    "sync": {"label": "Sync agent", "url": "https://github.com/lampapps/jabs-sync-agent.git", "agent_type": "Sync"},
+    "sync": {"label": "Sync agent", "url": "https://github.com/lampapps/sync_agent.git", "agent_type": "Sync"},
     "dns": {"label": "DNS backup agent", "url": "https://github.com/lampapps/jabs-dns-backup-agent.git",
             "agent_type": "DNS Backup"},
 }
