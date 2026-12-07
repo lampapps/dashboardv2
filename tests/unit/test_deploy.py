@@ -223,3 +223,11 @@ class TestInstallScript:
                                  str(out / "jabs-dashboard-tick.service"), str(out / "jabs-dashboard-tick.timer")],
                                 capture_output=True, text=True, check=False)
         assert "error" not in verify.stderr.lower().replace("no such file", ""), verify.stderr
+
+
+class TestInstallGuard:
+    def test_units_of_another_install_are_not_overwritten(self, tmp_path):
+        (tmp_path / "jabs-dashboard.service").write_text("[Service]\nWorkingDirectory=/opt/other\n", encoding="utf-8")
+        result = run(REPO_ROOT / "deploy" / "install.sh", "--name", "jabs-dashboard", "--user", "nobody",
+                     env={**os.environ, "JABS_UNIT_DIR": str(tmp_path)})
+        assert result.returncode != 0 and "belongs to the install in /opt/other" in result.stderr
