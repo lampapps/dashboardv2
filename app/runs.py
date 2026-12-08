@@ -102,5 +102,8 @@ def run_detail(conn: sqlite3.Connection, run_id: int) -> Optional[dict]:
         return None
     events = [dict(e) for e in conn.execute(
         "SELECT id, event_type, message, stage, error_code, timestamp FROM events WHERE run_pk = ? "
-        "ORDER BY timestamp, id LIMIT ?", (run_id, MAX_EVENTS + 1))]
-    return {"run": dict(run), "events": events[:MAX_EVENTS], "events_truncated": len(events) > MAX_EVENTS}
+        "ORDER BY timestamp, id", (run_id,))]
+    truncated = len(events) > MAX_EVENTS
+    if truncated:  # keep the end too, where the final status is
+        events = events[:MAX_EVENTS // 2] + events[-(MAX_EVENTS // 2):]
+    return {"run": dict(run), "events": events, "events_truncated": truncated}

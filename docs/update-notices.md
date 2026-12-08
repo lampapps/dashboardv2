@@ -17,7 +17,7 @@ A component is flagged only when its repository has release tags and the reporte
 
 ## Where it shows
 
-- The Overview has a banner naming what is out of date, and the top bar marks the dashboard itself.
+- The top bar of every page shows a "Dashboard update available" badge and an "Agent updates available" badge that links to the Agents page, where each card names its own pending update.
 - Each agent card and agent page shows "update vX.Y.Z available".
 - `GET /api/heartbeat` and `/healthz` carry `latest_version` and `update_available` for the dashboard, so a monitor such as Uptime Kuma can alert on it.
 - The digest email lists what is behind (`updates.in_digest`).

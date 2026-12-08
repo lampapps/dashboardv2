@@ -156,8 +156,11 @@ a.agent-name:hover { color: var(--accent); }
 .t-failed { color: var(--crit); }
 .t-stopped { color: var(--warn); }
 
+.update-note { color: var(--warn); }
+a.pill { text-decoration: none; }
+
 @media (max-width: 760px) {
-  .col-totals, .jobs td:nth-child(5) { display: none; }
+  .col-totals, .jobs th:nth-child(5), .jobs td:nth-child(5) { display: none; }
   .topbar nav { order: 3; flex-basis: 100%; }
 }
 @media (max-width: 520px) { .value { font-size: 1.6rem; } }

@@ -119,6 +119,12 @@ class TestRunDetail:
         detail = runs.run_detail(conn, pk)
         assert len(detail["events"]) == 2 and detail["events_truncated"] is True
 
+    def test_truncation_keeps_the_final_events(self, conn, monkeypatch):
+        monkeypatch.setattr(runs, "MAX_EVENTS", 4)
+        pk = add_run(conn, events=[("heartbeat", str(i)) for i in range(8)] + [("backup_complete", "done")])
+        messages = [e["message"] for e in runs.run_detail(conn, pk)["events"]]
+        assert messages == ["0", "1", "7", "done"]
+
     def test_unknown_run(self, conn):
         assert runs.run_detail(conn, 999) is None
 

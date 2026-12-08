@@ -193,6 +193,24 @@ class TestIngestHttp:
         assert resp.status_code == 500
         assert "secret" not in resp.get_data(as_text=True)
 
+    def test_a_repeated_heartbeat_is_not_stored_again(self, client, key):
+        def stored():
+            conn = db.connect()
+            try:
+                return [r["message"] for r in conn.execute("SELECT message FROM events ORDER BY id")]
+            finally:
+                conn.close()
+
+        first = post(client, key, run_id="r1", event_type="heartbeat", stage="Copying", message="working", **ids())
+        again = post(client, key, run_id="r1", event_type="heartbeat", stage="Copying", message="working", **ids())
+        assert again.get_json()["event_id"] == first.get_json()["event_id"]
+        post(client, key, run_id="r1", event_type="heartbeat", stage="Verifying", message="working", **ids())
+        post(client, key, run_id="r1", event_type="heartbeat", stage="Copying", message="working", **ids())
+        assert stored() == ["working"] * 3
+        post(client, key, run_id="r1", event_type="backup_complete", duration_seconds=1, **ids())
+        post(client, key, run_id="r1", event_type="backup_complete", duration_seconds=1, **ids())
+        assert len(stored()) == 5
+
 
 class TestPurge:
     def finished(self, client, key, run_id, external_id, **extra):

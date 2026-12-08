@@ -322,7 +322,7 @@ The dashboard shows when an agent is behind the newest release of its repository
 - report `version` as the exact `MAJOR.MINOR.PATCH` of its `VERSION` file (no `v` prefix, no suffix); anything else is never flagged;
 - report `agent_type` as the name the dashboard maps to its repository: `Snapshot`, `Sync` or `DNS Backup` (compared case-insensitively). A different agent adds its own mapping under `updates.repos` in the dashboard's `config.yaml`.
 
-The dashboard only displays the result (Overview banner, agent cards, the digest); it never sends an update command to an agent. See [Update notices](update-notices.md).
+The dashboard only displays the result (top-bar badges, agent cards, the digest); it never sends an update command to an agent. See [Update notices](update-notices.md).
 
 ## Data retention (dashboard side only)
 

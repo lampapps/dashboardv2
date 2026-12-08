@@ -392,7 +392,7 @@ function renderRun(detail) {
   setFact("external", run.external_id);
   setFact("runid", run.run_id);
   reconcile($("d-events-body"), detail.events, { key: (e) => String(e.id), create: createEventRow, update: updateEventRow });
-  setText($("d-note"), detail.events_truncated ? "Only the first events are shown." : "");
+  setText($("d-note"), detail.events_truncated ? "Only the first and last events are shown." : "");
 }
 
 async function loadRun(force) {

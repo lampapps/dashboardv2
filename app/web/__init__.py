@@ -47,12 +47,12 @@ def create_app(cfg: Optional[Config] = None) -> Flask:
 
     @app.context_processor
     def dashboard_update():
-        """The dashboard's own notice for the top bar of every page; never breaks a page."""
+        """What is out of date, for the top bar of every page; never breaks a page."""
         try:
             with closing(db.connect()) as conn:
-                notice = releases.dashboard_notice(conn)
+                behind = releases.behind(conn, cfg, [a.id for a in app.extensions["jabs_agents"].agents()])
         except Exception:  # pylint: disable=broad-except  # a page must render even if the database is unreadable
-            return {"update_notice": None}
-        return {"update_notice": notice if notice and notice["available"] else None}
+            return {"update_notice": None, "agent_updates": 0}
+        return {"update_notice": behind["dashboard"], "agent_updates": len(behind["agents"])}
 
     return app

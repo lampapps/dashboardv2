@@ -41,6 +41,9 @@ function createCard() {
   name.append(nameLink);
   head.append(name, pill);
   const meta = el("div", "sub");
+  const metaText = el("span");
+  const metaUpdate = el("span", "update-note");
+  meta.append(metaText, metaUpdate);
 
   const uptimeRow = el("div", "uptime-row");
   const uptime = el("span", "uptime-value tnum");
@@ -75,7 +78,7 @@ function createCard() {
   details.append(el("div", "config-jobs-label", "Jobs"), refs.jobsConfig);
 
   card.append(head, meta, uptimeRow, timeline, axis, facts, details);
-  card._refs = { nameLink, pill, meta, uptime, uptimeLabel, timeline, axisStart, host, lastContact, jobs, lastRunPill, lastRunText, lastRun, ...refs };
+  card._refs = { nameLink, pill, meta, metaText, metaUpdate, uptime, uptimeLabel, timeline, axisStart, host, lastContact, jobs, lastRunPill, lastRunText, lastRun, ...refs };
   return card;
 }
 
@@ -86,9 +89,11 @@ function updateCard(card, agent) {
   if (r.nameLink.getAttribute("href") !== agentHref(agent.id)) r.nameLink.href = agentHref(agent.id);
   setText(r.pill, STATUS_LABEL[agent.status]);
   setClass(r.pill, "pill pill-" + agent.status);
-  const meta = [agent.agent_type, agent.version ? "v" + agent.version : null, updateText(agent.update)];
+  const meta = [agent.agent_type, agent.version ? "v" + agent.version : null];
   if (agent.since && agent.status !== "up") meta.push(`${STATUS_LABEL[agent.status].toLowerCase()} since ${fmtShort(agent.since, state.tz)}`);
-  setText(r.meta, meta.filter(Boolean).join(" · "));
+  const update = updateText(agent.update);
+  setText(r.metaText, meta.filter(Boolean).join(" · "));
+  setText(r.metaUpdate, update ? (meta.some(Boolean) ? " · " : "") + update : "");
 
   setText(r.host, agent.host);
   setTitle(r.host, "Host " + HOST_SOURCE_LABEL[agent.host_source]);

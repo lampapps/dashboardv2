@@ -304,15 +304,18 @@ class TestSurfaces:
         assert body["update_available"] is False and body["latest_version"] is None
         assert client.get("/api/heartbeat").get_json()["update_available"] is False
 
-    def test_every_page_shows_the_dashboards_notice_in_the_top_bar(self, web, monkeypatch):
+    def test_every_page_shows_the_update_badges_in_the_top_bar(self, web, monkeypatch):
         monkeypatch.setattr(settings, "VERSION", "0.6.1")
         conn = db.connect()
         store(conn, "dashboard", "v0.7.0")
         conn.close()
         for path in ("/", "/agents"):
-            assert "update v0.7.0 available" in web.client.get(path).get_data(as_text=True)
+            bar = web.client.get(path).get_data(as_text=True).split("topbar-right")[1].split("</header>")[0]
+            assert "Dashboard update available" in bar
+            assert 'href="/agents"' in bar and "Agent updates available" in bar
         monkeypatch.setattr(settings, "VERSION", "0.7.0")
-        assert "available" not in web.client.get("/").get_data(as_text=True).split("topbar-right")[1].split("</header>")[0]
+        bar = web.client.get("/").get_data(as_text=True).split("topbar-right")[1].split("</header>")[0]
+        assert "Dashboard update available" not in bar
 
     def test_a_page_still_renders_when_the_database_cannot_be_read(self, web, monkeypatch):
         def broken(*_a, **_k):

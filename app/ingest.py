@@ -290,6 +290,23 @@ def record_heartbeat(conn: sqlite3.Connection, agent, p: HeartbeatPayload, now: 
     return {"success": True}
 
 
+def _store_event(conn: sqlite3.Connection, run_pk: int, p: EventPayload, now: float) -> int:
+    """Insert the event row; a heartbeat identical to the run's previous event is not stored again."""
+    event_type, message = p.event_type or "", p.message or ""
+    if event_type == "heartbeat":
+        last = conn.execute(
+            "SELECT id, event_type, message, stage, error_code FROM events WHERE run_pk = ? ORDER BY id DESC LIMIT 1",
+            (run_pk,)).fetchone()
+        if last and (last["event_type"], last["message"], last["stage"], last["error_code"]) == (
+                event_type, message, p.stage, p.error_code):
+            return last["id"]
+    return conn.execute(
+        "INSERT INTO events (run_pk, event_type, message, stage, error_code, timestamp, created_at) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (run_pk, event_type, message, p.stage, p.error_code, p.timestamp or now, now),
+    ).lastrowid
+
+
 def record_event(conn: sqlite3.Connection, agent, p: EventPayload, now: float) -> dict:
     """Apply one agent event and return the JSON body for the response."""
     with db.transaction(conn):
@@ -297,12 +314,7 @@ def record_event(conn: sqlite3.Connection, agent, p: EventPayload, now: float) -
         job_pk = _job(conn, agent.id, p.job_id, p.job_name, now)
         target_pk = _target(conn, job_pk, p.target_id, p.target_label, now)
         run_pk = _find_or_create_run(conn, target_pk, p, now)
-        event_id = conn.execute(
-            "INSERT INTO events (run_pk, event_type, message, stage, error_code, timestamp, created_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (run_pk, p.event_type or "", p.message or "", p.stage, p.error_code,
-             p.timestamp or now, now),
-        ).lastrowid
+        event_id = _store_event(conn, run_pk, p, now)
 
         # Only a completion call carries duration_seconds, so a later verify-step event
         # (error or heartbeat without it) never overwrites the finished run's outcome.

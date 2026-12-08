@@ -4,7 +4,7 @@
 
 | Page | What it shows |
 | --- | --- |
-| Overview (`/`) | Metrics, Job Activity chart, jobs table (agent with its host, job, last, next and previous run; sort by any column or group by host), storage over time (the drives and S3 buckets set in `config.yaml`), status badges, a banner when something is [out of date](update-notices.md) |
+| Overview (`/`) | Metrics, Job Activity chart, jobs table (agent with its host, job, last, next and previous run; sort by any column or group by host), storage over time (the drives and S3 buckets set in `config.yaml`), status badges, top-bar badges when something is [out of date](update-notices.md) |
 | Agents (`/agents`) | One card per agent, grouped by host: up/down history, uptime, read-only configuration |
 | Agent (`/agents/<agent id>`) | That agent's jobs, activity and history |
 | Job (`/agents/<agent id>/jobs/<job id>`) | Run history with filters and paging, duration and size trend, a run's events |

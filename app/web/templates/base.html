@@ -18,7 +18,8 @@
       <a href="{{ url_for('pages.agents') }}"{% if page == 'agents' %} aria-current="page"{% endif %}>Agents</a>
     </nav>
     <div class="topbar-right">
-      {% if update_notice %}<span class="pill pill-stopped" title="Installed v{{ update_notice.installed }}. On the host, run: jabs-dashboard update">update {{ update_notice.latest }} available</span>{% endif %}
+      {% if update_notice %}<span class="pill pill-stopped" title="Installed v{{ update_notice.installed }}, latest {{ update_notice.latest }}. On the host, run: jabs-dashboard update">Dashboard update available</span>{% endif %}
+      {% if agent_updates %}<a class="pill pill-stopped" href="{{ url_for('pages.agents') }}" title="Open the Agents page to see which agents are behind">Agent updates available</a>{% endif %}
       <span id="updated" class="sub"></span>
       <button id="theme-toggle" class="btn" type="button">Light mode</button>
     </div>
