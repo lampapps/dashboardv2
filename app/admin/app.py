@@ -3,6 +3,7 @@
 import asyncio
 import getpass
 import re
+import socket
 import sqlite3
 import subprocess
 import sys
@@ -94,6 +95,7 @@ class AdminApp(App):
         except (KeyError, OSError):
             user = "?"
         self._who = f"{user} · {settings.BASE_DIR}"
+        self.title = f"JABS admin {settings.VERSION} on {socket.gethostname()}"
         self.sub_title = self._who
         self.set_interval(10, self._check_restart)
 

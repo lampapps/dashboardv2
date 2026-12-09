@@ -9,7 +9,7 @@ import pytest
 
 from app import __main__ as cli
 from app import admin, config, settings
-from app.admin import checks, editor, logs, service, util
+from app.admin import checks, editor, journal, logs, service, util
 from app.admin.panes import PANES
 
 
@@ -247,9 +247,59 @@ class TestService:
         with pytest.raises(ValueError):
             service.control_command("mask", "u.service")
 
-    def test_journal_command_follows_the_unit(self):
-        command = service.journal_command("u.service")
+
+
+class TestJournal:
+    def test_command_follows_the_unit_and_filters_in_journalctl(self):
+        command = journal.journal_command("u.service", "-7d", "4", "a.b", regex=False)
         assert command[:3] == ["journalctl", "-u", "u.service"] and "-f" in command
+        assert command[command.index("--since") + 1] == "-7d" and command[command.index("-p") + 1] == "4"
+        assert command[command.index("-g") + 1] == r"a\.b"  # plain text is escaped, a regex is passed on
+        regex_command = journal.journal_command("u", pattern="a.b", regex=True)
+        assert regex_command[regex_command.index("-g") + 1] == "a.b"
+
+    def test_a_run_is_read_without_following(self):
+        command = journal.journal_command("u", "@10", follow=False, until="@20")
+        assert "-f" not in command and command[command.index("--until") + 1] == "@20"
+
+    def test_entries_are_parsed_and_unsafe_text_is_cleaned(self):
+        entry = journal.parse_entry('{"__REALTIME_TIMESTAMP":"2000000","PRIORITY":"3","MESSAGE":"x\\u001b[31mred"}')
+        assert entry["priority"] == 3 and entry["time"] == 2.0
+        assert journal.parse_entry("-- No entries --") is None
+        assert journal.parse_entry('{"MESSAGE":[104,105]}')["message"] == "hi"
+        assert "\x1b" not in journal.clean(entry["message"]) and len(journal.clean("y" * 5000)) == 2000
+
+    def test_lines_are_coloured_by_priority_then_by_the_level_word(self):
+        assert journal.level_style("boom", 3) == "bold red"
+        assert journal.level_style("2026 - ERROR - boom", 6) == "red"
+        assert journal.level_style("2026 - WARNING - hmm", 6) == "yellow"
+        assert journal.level_style("0 failed", 6) == ""
+        assert journal.level_style("Finished x.service - y.", 6) == "green"
+        assert journal.level_style("Starting x.service", 6) == "cyan"
+
+    def test_filter_matches_are_highlighted_and_bad_regexes_are_reported(self):
+        entry = {"time": 0.0, "priority": 6, "message": "backup Done", "run": "", "own": True}
+        text = journal.render(entry, journal.pattern_regex("done", False))
+        assert any("reverse" in str(span.style) for span in text.spans)
+        assert journal.pattern_regex("(", True) is None and journal.regex_error("(") and not journal.regex_error("a+")
+
+    def test_runs_are_grouped_by_invocation_with_their_result(self):
+        def entry(run, message, own, time, priority=6):
+            return {"run": run, "message": message, "own": own, "time": time, "priority": priority}
+
+        runs = journal.summarize_runs([
+            entry("a", "Starting u", False, 1), entry("a", "tick complete", True, 2),
+            entry("a", "u: Deactivated successfully.", False, 3),
+            entry("b", "Starting u", False, 10), entry("b", "job 1 started", True, 11),
+            entry("b", "job 1 - ERROR - disk full", True, 12), entry("b", "u: Deactivated successfully.", False, 13),
+            entry("c", "Starting u", False, 20), entry("c", "u: Failed with result 'exit-code'.", False, 21),
+            entry("d", "Starting u", False, 30), entry("d", "working", True, 31),
+            entry("", "no invocation", True, 40),
+        ])
+        assert [r["id"] for r in runs] == ["d", "c", "b", "a"]
+        assert [r["result"] for r in runs] == ["running", "failed", "errors", "ok"]
+        assert [journal.is_idle(r) for r in runs] == [False, False, False, True]
+        assert journal.run_window(runs[2]) == ("@10", "@14") and "errors" in journal.run_label(runs[2])
 
 
 class TestSupport:

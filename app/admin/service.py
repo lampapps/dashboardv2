@@ -91,10 +91,6 @@ def control_command(action: str, unit: str) -> list:
     return command if os.geteuid() == 0 else ["sudo", *command]
 
 
-def journal_command(unit: str) -> list:
-    return ["journalctl", "-u", unit, "-f", "-n", "200", "-o", "short-iso", "--no-pager"]
-
-
 def installed_user(base: str) -> str:
     """The user the installed web unit runs as, so a reinstall keeps it; empty when nothing is installed."""
     try:
