@@ -1,4 +1,5 @@
 import argparse
+import json
 import logging
 import os
 import stat
@@ -250,56 +251,48 @@ class TestService:
 
 
 class TestJournal:
-    def test_command_follows_the_unit_and_filters_in_journalctl(self):
-        command = journal.journal_command("u.service", "-7d", "4", "a.b", regex=False)
+    def test_command_reads_one_unit_for_a_range_and_can_follow(self):
+        command = journal.journal_command("u.service", "-7d")
         assert command[:3] == ["journalctl", "-u", "u.service"] and "-f" in command
-        assert command[command.index("--since") + 1] == "-7d" and command[command.index("-p") + 1] == "4"
-        assert command[command.index("-g") + 1] == r"a\.b"  # plain text is escaped, a regex is passed on
-        regex_command = journal.journal_command("u", pattern="a.b", regex=True)
-        assert regex_command[regex_command.index("-g") + 1] == "a.b"
-
-    def test_a_run_is_read_without_following(self):
-        command = journal.journal_command("u", "@10", follow=False, until="@20")
-        assert "-f" not in command and command[command.index("--until") + 1] == "@20"
+        assert command[command.index("--since") + 1] == "-7d"
+        assert "-f" not in journal.journal_command("u", follow=False)
+        assert journal.DEFAULT_RANGE == "-24h"
 
     def test_entries_are_parsed_and_unsafe_text_is_cleaned(self):
-        entry = journal.parse_entry('{"__REALTIME_TIMESTAMP":"2000000","PRIORITY":"3","MESSAGE":"x\\u001b[31mred"}')
-        assert entry["priority"] == 3 and entry["time"] == 2.0
-        assert journal.parse_entry("-- No entries --") is None
-        assert journal.parse_entry('{"MESSAGE":[104,105]}')["message"] == "hi"
-        assert "\x1b" not in journal.clean(entry["message"]) and len(journal.clean("y" * 5000)) == 2000
+        entry = journal.parse_entry('{"__REALTIME_TIMESTAMP":"2000000","PRIORITY":"3","MESSAGE":"x\\u001b]0;t\\u0007red"}')
+        assert entry["priority"] == 3 and entry["time"] == 2.0 and "\x1b" not in entry["raw"]
+        assert journal.parse_entry("-- No entries --")["text"] == "-- No entries --"
+        assert journal.parse_entry('{"MESSAGE":[104,105]}')["text"] == "hi"
+        assert len(journal.clean("y" * 5000)) == 2000
 
-    def test_lines_are_coloured_by_priority_then_by_the_level_word(self):
-        assert journal.level_style("boom", 3) == "bold red"
-        assert journal.level_style("2026 - ERROR - boom", 6) == "red"
-        assert journal.level_style("2026 - WARNING - hmm", 6) == "yellow"
-        assert journal.level_style("0 failed", 6) == ""
+    def test_colour_codes_are_kept_and_other_escapes_dropped(self):
+        entry = journal.parse_entry(json.dumps({"MESSAGE": "\x1b[0;32m[INFO]\x1b[0m ok \x1b[2J\x1b]0;x\x07"}))
+        assert entry["ansi"] and "\x1b" not in entry["text"] and entry["text"].startswith("[INFO] ok")
+        text = journal.render(entry)
+        assert text.plain.startswith("[INFO] ok") and text.spans[0].style.color.number == 2
+
+    def test_severity_comes_from_the_priority_then_the_level_word(self):
+        assert journal.severity("boom", 3) == 3
+        assert journal.severity("2026 - ERROR - boom", 6) == 3
+        assert journal.severity("2026 - WARNING - hmm", 6) == 4
+        assert journal.severity("0 failed", 6) == 6
         assert journal.level_style("Finished x.service - y.", 6) == "green"
         assert journal.level_style("Starting x.service", 6) == "cyan"
 
-    def test_filter_matches_are_highlighted_and_bad_regexes_are_reported(self):
-        entry = {"time": 0.0, "priority": 6, "message": "backup Done", "run": "", "own": True}
-        text = journal.render(entry, journal.pattern_regex("done", False))
-        assert any("reverse" in str(span.style) for span in text.spans)
+    def test_plain_lines_get_token_colours_and_http_status(self):
+        entry = journal.parse_entry(json.dumps({"PRIORITY": "6", "MESSAGE": '1.2.3.4 "GET /x HTTP/1.1" 500 12 key=val'}))
+        styles = {str(span.style) for span in journal.render(entry).spans}
+        assert {"bold red", "magenta", "green"} <= styles
+
+    def test_filter_matches_text_case_insensitively_and_by_severity(self):
+        entry = journal.parse_entry(json.dumps({"PRIORITY": "6", "MESSAGE": "backup Done"}))
+        assert journal.passes(entry, journal.pattern_regex("done", False), 7)
+        assert not journal.passes(entry, journal.pattern_regex("nope", False), 7)
+        assert not journal.passes(entry, None, 4)
+        assert journal.pattern_regex("a.c", False).search("abc") is None
+        assert journal.pattern_regex("a.c", True).search("abc")
+        assert any("reverse" in str(span.style) for span in journal.render(entry, journal.pattern_regex("done", False)).spans)
         assert journal.pattern_regex("(", True) is None and journal.regex_error("(") and not journal.regex_error("a+")
-
-    def test_runs_are_grouped_by_invocation_with_their_result(self):
-        def entry(run, message, own, time, priority=6):
-            return {"run": run, "message": message, "own": own, "time": time, "priority": priority}
-
-        runs = journal.summarize_runs([
-            entry("a", "Starting u", False, 1), entry("a", "tick complete", True, 2),
-            entry("a", "u: Deactivated successfully.", False, 3),
-            entry("b", "Starting u", False, 10), entry("b", "job 1 started", True, 11),
-            entry("b", "job 1 - ERROR - disk full", True, 12), entry("b", "u: Deactivated successfully.", False, 13),
-            entry("c", "Starting u", False, 20), entry("c", "u: Failed with result 'exit-code'.", False, 21),
-            entry("d", "Starting u", False, 30), entry("d", "working", True, 31),
-            entry("", "no invocation", True, 40),
-        ])
-        assert [r["id"] for r in runs] == ["d", "c", "b", "a"]
-        assert [r["result"] for r in runs] == ["running", "failed", "errors", "ok"]
-        assert [journal.is_idle(r) for r in runs] == [False, False, False, True]
-        assert journal.run_window(runs[2]) == ("@10", "@14") and "errors" in journal.run_label(runs[2])
 
 
 class TestSupport:

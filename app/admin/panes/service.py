@@ -2,21 +2,19 @@
 
 import asyncio
 import sqlite3
-import subprocess
 from typing import Optional
 
-from rich.text import Text
-from textual import events, on
+from textual import on
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal
-from textual.message import Message
-from textual.widgets import Button, Checkbox, DataTable, Input, RichLog, Select, Static
+from textual.widgets import Button, Checkbox, DataTable, Input, Select, Static
 from textual.widgets.data_table import RowDoesNotExist
 
 from ... import releases, settings, update
 from .. import journal, service
 from ..app import Pane
+from ..journalview import JournalView
 from ..logs import audit
 from ..util import run_db
 
@@ -36,43 +34,26 @@ def _update_note() -> str:
     return ""
 
 
-class JournalLog(RichLog):
-    """The journal view; tells the tab when the user scrolls or pages up (stop following) or presses End (follow)."""
-
-    class Moved(Message):
-        def __init__(self, live: bool) -> None:
-            super().__init__()
-            self.live = live
-
-    def on_mouse_scroll_up(self) -> None:
-        self.post_message(self.Moved(False))
-
-    def on_key(self, event: events.Key) -> None:
-        if event.key in ("up", "pageup", "home", "ctrl+home"):
-            self.post_message(self.Moved(False))
-        elif event.key in ("end", "ctrl+end"):
-            self.post_message(self.Moved(True))
-
-
 class ServicePane(Pane):
     TAB_ID = "service"
     TAB_TITLE = "5 Service"
     ACTIONS = {"service.start": "do_start", "service.stop": "do_stop", "service.restart": "do_restart",
-               "service.live": "do_live", "service.runs": "do_runs", "service.install": "do_install", "service.update": "do_update"}
+               "service.live": "do_live", "service.older": "do_older", "service.install": "do_install", "service.update": "do_update"}
     BINDINGS = [
         Binding("u", "start", "Start"), Binding("p", "stop", "Stop"), Binding("e", "restart", "Restart"),
         Binding("i", "install", "Install/reinstall"), Binding("v", "update", "Update"),
-        Binding("f", "live", "Live/pause"), Binding("n", "runs", "Runs"), Binding("slash", "filter", "Filter"),
+        Binding("f", "live", "Live/pause"), Binding("o", "older", "Older"), Binding("slash", "filter", "Filter"),
     ]
 
     def __init__(self) -> None:
         super().__init__()
         self._journal: Optional[asyncio.subprocess.Process] = None
         self._journal_task: Optional[asyncio.Task] = None
-        self._view: Optional[tuple] = None  # what the journal currently shows, so an unchanged choice restarts nothing
-        self._run: Optional[dict] = None  # a past run being shown instead of the live journal
-        self._live = True
+        self._view: Optional[tuple] = None  # (unit, range) now loaded, so an unchanged choice reloads nothing
         self._switch_timer = None
+        self._filter_timer = None
+        self._loading = False
+        self._filter_error = ""
 
     def compose(self) -> ComposeResult:
         yield Static("", id="service-note", markup=False, classes="note")
@@ -88,9 +69,8 @@ class ServicePane(Pane):
             yield Select(journal.PRIORITIES, value="", allow_blank=False, compact=True, id="priority")
             yield Input(placeholder="Filter (press /)", compact=True, id="filter")
             yield Checkbox("Regex", compact=True, id="regex")
-            yield Button("Runs", id="runs", compact=True)
             yield Button("Live", id="live", compact=True)
-        yield JournalLog(id="journal", wrap=True, markup=False, highlight=False, max_lines=journal.MAX_LINES + 100)
+        yield JournalView(id="journal")
 
     def on_mount(self) -> None:
         self.query_one(DataTable).add_columns("Unit", "Name", "State", "Enabled", "Since", "Next run")
@@ -209,142 +189,137 @@ class ServicePane(Pane):
                 "pattern": self.query_one("#filter", Input).value.strip(),
                 "regex": self.query_one("#regex", Checkbox).value}
 
-    def _schedule_switch(self, *_: object) -> None:
-        """Re-read the journal shortly after the unit or a filter changed; the wait also absorbs the cursor moves a
-        table refresh makes."""
+    def _schedule_switch(self) -> None:
+        """Load the journal of the selected unit shortly after the cursor settles; the wait also absorbs the cursor
+        moves a table refresh makes."""
         if self._switch_timer is not None:
             self._switch_timer.stop()
-        self._switch_timer = self.set_timer(0.3, lambda: self.admin.spawn(self._switch))
+        self._switch_timer = self.set_timer(0.15, lambda: self.admin.spawn(self._switch))
+
+    def _schedule_filter(self) -> None:
+        if self._filter_timer is not None:
+            self._filter_timer.stop()
+        self._filter_timer = self.set_timer(0.15, self._apply_filters)
+
+    def _apply_filters(self) -> None:
+        """Filter the lines already loaded; nothing is read from the journal again."""
+        log = self.query_one("#journal", JournalView)
+        opts = self._settings()
+        self._filter_error = journal.regex_error(opts["pattern"]) if opts["regex"] else ""
+        if not self._filter_error:
+            log.set_filter(journal.pattern_regex(opts["pattern"], opts["regex"]),
+                           int(opts["priority"]) if opts["priority"] else 7)
+        self._show_counts()
+
+    def _show_counts(self) -> None:
+        log = self.query_one("#journal", JournalView)
+        log.border_subtitle = (f"invalid regular expression: {self._filter_error}" if self._filter_error
+                               else f"{log.shown} of {log.total} lines")
+
+    def _title_journal(self) -> None:
+        log = self.query_one("#journal", JournalView)
+        unit = self._view[0] if self._view else ""
+        if self._loading:
+            state = f"loading... {log.total} lines"
+        else:
+            state = "LIVE" if log.live else "PAUSED (f or End: follow)"
+        log.border_title = f"{unit} - {state}"
 
     async def _switch(self) -> None:
         unit = self._selected_unit()
-        log = self.query_one("#journal", JournalLog)
+        log = self.query_one("#journal", JournalView)
         if unit is None:
             await self._stop_journal()
             self._view = None
+            log.reset()
             return
-        if self._run is not None and self._run["unit"] != unit:
-            self._run = None
-        opts = self._settings()
-        if opts["regex"] and (problem := journal.regex_error(opts["pattern"])):
-            log.border_subtitle = f"invalid regular expression: {problem}"
-            return
-        log.border_subtitle = ""
-        view = (unit, self._run["id"] if self._run else None, *opts.values())
+        view = (unit, self._settings()["since"])
         if view == self._view:
             return
         self._view = view
         await self._stop_journal()
-        log.clear()
-        log.auto_scroll = self._live
-        highlight = journal.pattern_regex(opts["pattern"], opts["regex"])
-        if self._run is not None:
-            since, until = journal.run_window(self._run)
-            command = journal.journal_command(unit, since, "", "", False, follow=False, until=until)
-            highlight = None
-        else:
-            command = journal.journal_command(unit, opts["since"], opts["priority"], opts["pattern"], opts["regex"])
-        self._title_journal(unit)
-        self._journal_task = asyncio.create_task(self._stream(command, highlight))
+        log.reset()
+        log.live = True
+        self._apply_filters()
+        self._journal_task = asyncio.create_task(self._stream(journal.journal_command(unit, view[1])))
 
-    def _title_journal(self, unit: str) -> None:
-        log = self.query_one("#journal", JournalLog)
-        if self._run is not None:
-            log.border_title = f"{unit} - run {journal.run_label(self._run)} (f: back to live)"
-        else:
-            state = "LIVE" if self._live else "PAUSED (f or End: follow)"
-            log.border_title = f"{unit} - {state}"
-
-    async def _stream(self, command: list, highlight) -> None:
-        log = self.query_one("#journal", JournalLog)
+    async def _stream(self, command: list) -> None:
+        log = self.query_one("#journal", JournalView)
         try:
             self._journal = await asyncio.create_subprocess_exec(
                 *command, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT, limit=1 << 22)
         except OSError as exc:
-            log.write(f"cannot run journalctl: {exc}")
+            log.add([journal.parse_entry(f"cannot run journalctl: {exc}")])
             return
-        if self._journal.stdout is None:
+        stream = self._journal.stdout
+        if stream is None:
             return
-        count = 0
-        async for raw in self._journal.stdout:
-            text = raw.decode("utf-8", "replace").rstrip()
-            entry = journal.parse_entry(text)
-            log.write(journal.render(entry, highlight) if entry else Text(journal.clean(text), style="dim"))
-            count += 1
-            if count % 200 == 0:
-                await asyncio.sleep(0)  # let the screen redraw while a long history loads
+        self._loading = True
+        self._title_journal()
+        pending = b""
+        while True:
+            try:  # the history arrives in a burst; a quiet moment means it is all here
+                chunk = await asyncio.wait_for(stream.read(1 << 20), 0.5 if self._loading else None)
+            except asyncio.TimeoutError:
+                self._loading = False
+                self._title_journal()
+                continue
+            if not chunk:
+                break
+            *lines, pending = (pending + chunk).split(b"\n")
+            log.add([journal.parse_entry(line.decode("utf-8", "replace")) for line in lines if line.strip()])
+            self._show_counts()
+            if self._loading:
+                self._title_journal()
+            await asyncio.sleep(0)
+        self._loading = False
+        self._title_journal()
 
     def _set_live(self, live: bool) -> None:
-        self._live = live
-        log = self.query_one("#journal", JournalLog)
-        log.auto_scroll = live
+        log = self.query_one("#journal", JournalView)
+        log.live = live
         if live:
             log.scroll_end(animate=False)
-        unit = self._selected_unit()
-        if unit is not None:
-            self._title_journal(unit)
+        self._title_journal()
 
     async def do_live(self) -> None:
-        if self._run is not None:
-            self._run = None
-            self._live = True
-            await self._switch()
-            return
-        self._set_live(not self._live)
+        self._set_live(not self.query_one("#journal", JournalView).live)
 
-    async def do_runs(self) -> None:
-        unit = self._selected_unit()
-        if unit is None:
-            await self.admin.show("No unit", "Select a unit first.")
-            return
-        since = self._settings()["since"]
-        try:
-            runs = await asyncio.to_thread(journal.list_runs, unit, since)
-        except (OSError, subprocess.SubprocessError) as exc:
-            await self.admin.error(f"Cannot read the journal: {exc}")
-            return
-        shown = [run for run in runs if not journal.is_idle(run)]
-        while True:
-            options = [(journal.run_label(run), run) for run in shown]
-            if len(shown) < len(runs):
-                options.append((f"Show {len(runs) - len(shown)} idle runs too (one line, no problem)", "all"))
-            if not options:
-                await self.admin.show("Runs", f"No runs of {unit} in the selected range.")
-                return
-            choice = await self.admin.pick(f"Runs of {unit}: start, duration, lines printed, result", options)
-            if choice == "all":
-                shown = runs
-                continue
-            break
-        if choice is None:
-            return
-        self._run = {**choice, "unit": unit}
-        await self._switch()
+    async def do_older(self) -> None:
+        """Look further back: the next longer range."""
+        select = self.query_one("#range", Select)
+        values = [value for _, value in journal.RANGES]
+        index = values.index(select.value)
+        if index + 1 < len(values):
+            select.value = values[index + 1]
+        else:
+            self.notify(f"Already showing the longest range ({journal.RANGES[-1][0].lower()})")
 
     @on(DataTable.RowHighlighted, "#units")
     def _unit_highlighted(self) -> None:
         self._schedule_switch()
 
     @on(Select.Changed)
-    def _select_changed(self) -> None:
-        self._run = None
-        self._schedule_switch()
+    def _select_changed(self, event: Select.Changed) -> None:
+        if event.select.id == "range":
+            self._schedule_switch()
+        else:
+            self._apply_filters()
 
     @on(Input.Changed, "#filter")
     def _filter_changed(self) -> None:
-        self._run = None
-        self._schedule_switch()
+        self._schedule_filter()
 
     @on(Checkbox.Changed, "#regex")
     def _regex_changed(self) -> None:
-        self._schedule_switch()
+        self._apply_filters()
 
     @on(Input.Submitted, "#filter")
     def _filter_submitted(self) -> None:
         self.query_one("#units", DataTable).focus()
 
-    @on(JournalLog.Moved)
-    def _journal_moved(self, event: JournalLog.Moved) -> None:
+    @on(JournalView.Moved)
+    def _journal_moved(self, event: JournalView.Moved) -> None:
         self._set_live(event.live)
 
     # ---------------------------------------------------------------- bindings and buttons
@@ -367,8 +342,8 @@ class ServicePane(Pane):
     def action_live(self) -> None:
         self.admin.spawn(self.do_live)
 
-    def action_runs(self) -> None:
-        self.admin.spawn(self.do_runs)
+    def action_older(self) -> None:
+        self.admin.spawn(self.do_older)
 
     def action_filter(self) -> None:
         self.query_one("#filter", Input).focus()

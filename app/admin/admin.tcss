@@ -48,6 +48,8 @@ RichLog {
 
 #journal {
     height: 1fr;
+    min-height: 6;
+    border: round $primary-darken-2;
 }
 
 #journal-filters {
