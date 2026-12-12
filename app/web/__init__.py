@@ -3,6 +3,7 @@
 import time
 from contextlib import closing
 from typing import Optional
+from urllib.parse import urlparse
 
 from flask import Flask, jsonify
 
@@ -14,6 +15,16 @@ from ..config import Config, load_config
 MAX_REQUEST_BYTES = 1024 * 1024
 
 
+def content_security_policy(cfg: Config) -> str:
+    """Everything the pages load comes from this server; only the status badges (Uptime Kuma or any image URL
+    from config.yaml) may be images from another host."""
+    origins = sorted({f"{u.scheme}://{u.netloc}" for u in (urlparse(b.image_url) for b in cfg.badges)})
+    return "; ".join([
+        "default-src 'self'", "img-src " + " ".join(["'self'", *origins]), "style-src 'self'", "script-src 'self'",
+        "frame-ancestors 'none'",
+    ])
+
+
 def create_app(cfg: Optional[Config] = None) -> Flask:
     cfg = cfg or load_config()
     app = Flask(__name__)
@@ -23,6 +34,16 @@ def create_app(cfg: Optional[Config] = None) -> Flask:
     app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 0
     app.extensions["jabs_agents"] = AgentRegistry()
     app.extensions["jabs_agents"].agents()  # load now, so a broken agents.yaml is logged at startup
+
+    csp = content_security_policy(cfg)
+
+    @app.after_request
+    def security_headers(response):
+        response.headers["Content-Security-Policy"] = csp
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        return response
 
     from . import api_ingest, api_ui, pages
 

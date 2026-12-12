@@ -11,7 +11,6 @@ from app.web import create_app
 
 from ..seed import ensure_agent
 
-AGENT_TYPE_SNAPSHOT = "Snapshot"
 REAL_NEWEST_TAG = releases.newest_tag   # the unit conftest replaces it for every test; these tests need the real one
 
 
@@ -38,18 +37,19 @@ def cfg(home):
 class TestComponents:
     def test_the_built_in_components(self, cfg):
         found = releases.components(cfg)
-        assert set(found) == {"dashboard", "snapshot", "sync", "dns"}
+        assert set(found) == {"dashboard", "agent", "dns"}
         assert found["dns"]["url"] == "https://github.com/lampapps/jabs-dns-backup-agent.git"
         assert found["dashboard"]["url"] == "https://github.com/lampapps/dashboardv2.git"
-        assert [found[n]["agent_type"] for n in ("snapshot", "sync", "dns")] == ["Snapshot", "Sync", "DNS Backup"]
+        assert [found[n]["agent_type"] for n in ("agent", "dns")] == ["Backup", "DNS Backup"]
+        assert found["agent"]["url"] == "https://github.com/lampapps/jabs-agent.git"
 
     def test_a_url_can_be_replaced_and_a_custom_component_added(self, home):
         settings.CONFIG_PATH.write_text(
             "updates:\n  repos:\n"
-            "    - {name: snapshot, url: 'https://github.com/me/fork.git'}\n"
+            "    - {name: agent, url: 'https://github.com/me/fork.git'}\n"
             "    - {name: mine, url: 'https://github.com/me/mine.git', agent_type: My Agent}\n")
         found = releases.components(config.load_config())
-        assert found["snapshot"]["url"] == "https://github.com/me/fork.git" and found["snapshot"]["agent_type"] == "Snapshot"
+        assert found["agent"]["url"] == "https://github.com/me/fork.git" and found["agent"]["agent_type"] == "Backup"
         assert found["mine"] == {"label": "mine", "url": "https://github.com/me/mine.git", "agent_type": "My Agent"}
 
     @pytest.mark.parametrize("repo, message", [
@@ -115,10 +115,10 @@ class TestRefresh:
     def test_it_stores_the_newest_tag_of_every_component(self, conn, cfg, monkeypatch):
         monkeypatch.setattr(releases, "newest_tag", lambda url: "v1.2.3" if "dashboardv2" in url else None)
         outcome = releases.refresh(conn, cfg, now=1000.0)
-        assert set(outcome) == {"dashboard", "snapshot", "sync", "dns"} and not any(outcome.values())
+        assert set(outcome) == {"dashboard", "agent", "dns"} and not any(outcome.values())
         rows = releases.stored(conn)
         assert rows["dashboard"]["latest_tag"] == "v1.2.3" and rows["dashboard"]["checked_at"] == 1000.0
-        assert rows["snapshot"]["latest_tag"] is None and rows["snapshot"]["error"] is None
+        assert rows["agent"]["latest_tag"] is None and rows["agent"]["error"] is None
 
     def test_a_failure_is_recorded_and_keeps_the_previous_tag(self, conn, cfg, monkeypatch):
         monkeypatch.setattr(releases, "newest_tag", lambda url: "v1.0.0")
@@ -129,20 +129,20 @@ class TestRefresh:
 
         monkeypatch.setattr(releases, "newest_tag", offline)
         outcome = releases.refresh(conn, cfg, now=2.0)
-        assert outcome["sync"] == "no answer"
-        assert releases.stored(conn)["sync"] == {
-            "component": "sync", "url": "https://github.com/lampapps/sync_agent.git", "latest_tag": "v1.0.0",
+        assert outcome["dns"] == "no answer"
+        assert releases.stored(conn)["dns"] == {
+            "component": "dns", "url": "https://github.com/lampapps/jabs-dns-backup-agent.git", "latest_tag": "v1.0.0",
             "checked_at": 2.0, "error": "no answer"}
 
     def test_one_failing_component_does_not_stop_the_others(self, conn, cfg, monkeypatch):
         def partly(url):
-            if "snapshot" in url:
+            if "jabs-agent" in url:
                 raise releases.ReleaseError("boom")
             return "v1.0.0"
 
         monkeypatch.setattr(releases, "newest_tag", partly)
         outcome = releases.refresh(conn, cfg, now=1.0)
-        assert outcome["snapshot"] == "boom" and outcome["dns"] is None
+        assert outcome["agent"] == "boom" and outcome["dns"] is None
         assert releases.stored(conn)["dns"]["latest_tag"] == "v1.0.0"
 
 
@@ -151,11 +151,11 @@ class TestCheckTask:
         calls = []
         monkeypatch.setattr(releases, "newest_tag", lambda url: calls.append(url) or "v1.0.0")
         releases.check_task(conn, cfg, 1000.0)
-        assert len(calls) == 4
+        assert len(calls) == 3
         releases.check_task(conn, cfg, 1000.0 + releases.CHECK_INTERVAL_S - 1)
-        assert len(calls) == 4
+        assert len(calls) == 3
         releases.check_task(conn, cfg, 1000.0 + releases.CHECK_INTERVAL_S)
-        assert len(calls) == 8
+        assert len(calls) == 6
 
     def test_it_does_nothing_when_switched_off(self, conn, home, monkeypatch):
         settings.CONFIG_PATH.write_text("updates:\n  check: false\n")
@@ -192,13 +192,13 @@ class TestComparison:
         assert releases.compare(installed, latest) is None
 
     def test_agents_are_matched_by_their_reported_type_ignoring_case(self, conn, cfg):
-        store(conn, "snapshot", "v0.9.1")
+        store(conn, "agent", "v0.9.1")
         known = releases.stored(conn)
-        assert releases.agent_notice(known, cfg, "snapshot", "0.9.0")["available"] is True
-        assert releases.agent_notice(known, cfg, " SNAPSHOT ", "0.9.1")["available"] is False
+        assert releases.agent_notice(known, cfg, "Backup", "0.9.0")["available"] is True
+        assert releases.agent_notice(known, cfg, " BACKUP ", "0.9.1")["available"] is False
         assert releases.agent_notice(known, cfg, "Something Else", "0.9.0") is None
         assert releases.agent_notice(known, cfg, None, "0.9.0") is None
-        assert releases.agent_notice(known, cfg, "Sync", "0.1.0") is None   # nothing stored for sync yet
+        assert releases.agent_notice(known, cfg, "DNS Backup", "0.1.0") is None   # nothing stored for dns yet
 
     def test_a_database_without_the_table_just_shows_nothing(self, tmp_path):
         raw = sqlite3.connect(tmp_path / "old.sqlite")
@@ -210,15 +210,15 @@ class TestComparison:
 class TestBehind:
     def test_only_registered_agents_that_are_behind_are_listed(self, conn, cfg, monkeypatch):
         monkeypatch.setattr(settings, "VERSION", "0.6.1")
-        store(conn, "snapshot", "v0.9.1")
-        store(conn, "sync", "v0.12.0")
+        store(conn, "agent", "v0.9.1")
+        store(conn, "dns", "v0.12.0")
         store(conn, "dashboard", "v0.7.0")
-        ensure_agent(conn, "a-old", name="old-snap", version="0.9.0", agent_type="Snapshot")
-        ensure_agent(conn, "a-new", name="new-snap", version="0.9.1", agent_type="Snapshot")
-        ensure_agent(conn, "a-gone", name="removed", version="0.1.0", agent_type="Sync")
-        ensure_agent(conn, "a-main", name="main-sync", version="0.13.0", agent_type="Sync")
+        ensure_agent(conn, "a-old", name="old-snap", version="0.9.0", agent_type="Backup")
+        ensure_agent(conn, "a-new", name="new-snap", version="0.9.1", agent_type="Backup")
+        ensure_agent(conn, "a-gone", name="removed", version="0.1.0", agent_type="DNS Backup")
+        ensure_agent(conn, "a-main", name="main-sync", version="0.13.0", agent_type="DNS Backup")
         result = releases.behind(conn, cfg, ["a-old", "a-new", "a-main"])
-        assert result["agents"] == [{"id": "a-old", "name": "old-snap", "agent_type": "Snapshot", "installed": "0.9.0",
+        assert result["agents"] == [{"id": "a-old", "name": "old-snap", "agent_type": "Backup", "installed": "0.9.0",
                                      "latest": "v0.9.1"}]
         assert result["dashboard"] == {"installed": "0.6.1", "latest": "v0.7.0", "available": True}
 
@@ -228,25 +228,10 @@ class TestBehind:
         assert releases.behind(conn, cfg, [])["dashboard"] is None
 
     def test_describe_lists_every_component_with_what_is_stored(self, conn, cfg):
-        store(conn, "sync", None, error="no answer")
+        store(conn, "dns", None, error="no answer")
         rows = {row["component"]: row for row in releases.describe(conn, cfg)}
-        assert rows["sync"]["error"] == "no answer" and rows["dashboard"]["checked_at"] is None
+        assert rows["dns"]["error"] == "no answer" and rows["dashboard"]["checked_at"] is None
         assert [row["label"] for row in releases.describe(conn, cfg)][0] == "Dashboard"
-
-
-class TestMigration:
-    def test_an_existing_database_gets_the_table(self, tmp_path):
-        path = tmp_path / "old.sqlite"
-        raw = sqlite3.connect(path)
-        for statement in db.MIGRATIONS[0]:
-            raw.execute(statement)
-        raw.execute("PRAGMA user_version = 1")
-        raw.commit()
-        raw.close()
-        assert db.init_db(path) == len(db.MIGRATIONS) >= 2
-        conn = db.connect(path)
-        assert conn.execute("SELECT COUNT(*) FROM releases").fetchone()[0] == 0
-        conn.close()
 
 
 @pytest.fixture
@@ -256,8 +241,8 @@ def web(home, capsys):
     db.init_db()
     agent = config.load_agents()[0]
     connection = db.connect()
-    ensure_agent(connection, agent.id, name="snap", version="0.9.0", agent_type="Snapshot", last_heartbeat=1_800_000_000.0)
-    store(connection, "snapshot", "v0.9.1")
+    ensure_agent(connection, agent.id, name="snap", version="0.9.0", agent_type="Backup", last_heartbeat=1_800_000_000.0)
+    store(connection, "agent", "v0.9.1")
     connection.close()
     return SimpleNamespace(client=create_app(config.load_config()).test_client(), agent=agent)
 
@@ -358,7 +343,7 @@ class TestReleasesCommand:
         capsys.readouterr()
         assert cli.main(["releases"]) == 0
         out = capsys.readouterr().out
-        assert "snapshot\tv0.9.1\tchecked " in out and "dashboard\t-\tchecked never" in out
+        assert "agent\tv0.9.1\tchecked " in out and "dashboard\t-\tchecked never" in out
         assert "behind\tsnap\t0.9.0 -> v0.9.1" in out
 
     def test_refresh_looks_up_first(self, home, capsys, monkeypatch):

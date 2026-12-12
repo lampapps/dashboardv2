@@ -4,13 +4,15 @@ import sqlite3
 from typing import Optional
 from zoneinfo import ZoneInfo
 
-from . import activity, jobs
+from . import activity, db, jobs
 from .config import Config
 
 MAX_PAGE_SIZE = 200
 DEFAULT_PAGE_SIZE = 25
 TREND_RUNS = 60
 MAX_EVENTS = 500
+
+STALE_MESSAGE = "No updates from the agent (interrupted?)"
 
 _KNOWN_STATUSES = tuple(s for statuses in activity.BUCKET_STATUSES.values() for s in statuses)
 
@@ -107,3 +109,28 @@ def run_detail(conn: sqlite3.Connection, run_id: int) -> Optional[dict]:
     if truncated:  # keep the end too, where the final status is
         events = events[:MAX_EVENTS // 2] + events[-(MAX_EVENTS // 2):]
     return {"run": dict(run), "events": events, "events_truncated": truncated}
+
+
+def mark_stale(conn: sqlite3.Connection, now: float, stale_minutes: int) -> int:
+    """Fail runs still 'running' that the agent has not touched for `stale_minutes`; returns how many.
+
+    A run whose agent died never sends a closing event, so it would show as running forever. The run ends at its
+    last sign of life, gets a matching 'error' event and the UI revision advances. Finished runs are never touched,
+    so running this again changes nothing.
+    """
+    cutoff = now - stale_minutes * 60
+    with db.transaction(conn):
+        rows = conn.execute(
+            "SELECT id, started_at, MAX(COALESCE(progress_updated_at, 0), updated_at) AS last_seen FROM runs "
+            "WHERE status = 'running' AND MAX(COALESCE(progress_updated_at, 0), updated_at) < ?", (cutoff,)).fetchall()
+        for row in rows:
+            conn.execute(
+                "UPDATE runs SET status = 'failed', completed_at = ?, runtime_seconds = ?, error_message = ?, "
+                "bytes_per_second = NULL, eta_seconds = NULL, current_item = NULL, updated_at = ? WHERE id = ?",
+                (row["last_seen"], max(0.0, row["last_seen"] - row["started_at"]), STALE_MESSAGE, now, row["id"]))
+            conn.execute(
+                "INSERT INTO events (run_pk, event_type, message, timestamp, created_at) VALUES (?, 'error', ?, ?, ?)",
+                (row["id"], STALE_MESSAGE, now, now))
+        if rows:
+            db.bump_rev(conn)
+    return len(rows)

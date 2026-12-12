@@ -6,10 +6,16 @@ import time
 from typing import Optional
 from zoneinfo import ZoneInfo
 
-from . import activity, db, notify, releases, status, storage
+from . import activity, db, notify, releases, runs, status, storage
 from .config import Config
 
 logger = logging.getLogger(__name__)
+
+
+def _stale_runs(conn: sqlite3.Connection, cfg: Config, now: float) -> None:
+    failed = runs.mark_stale(conn, now, cfg.runs.stale_minutes)
+    if failed:
+        logger.warning("stale runs: marked %d run(s) failed (no update for %d minutes)", failed, cfg.runs.stale_minutes)
 
 
 def _rollup_daily(conn: sqlite3.Connection, cfg: Config, now: float) -> None:
@@ -25,6 +31,7 @@ def _purge_runs(conn: sqlite3.Connection, cfg: Config, now: float) -> None:
 
 # Order matters: rollups run before anything that purges raw runs; slow S3 sampling goes last.
 TASKS = [
+    ("stale runs", _stale_runs),
     ("daily rollup", _rollup_daily),
     ("agent status", status.tick_task),
     ("offline alerts", notify.offline_alerts),

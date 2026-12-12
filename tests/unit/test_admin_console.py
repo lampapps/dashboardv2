@@ -576,7 +576,7 @@ class TestDatabase:
             await open_tab(pilot, "3")
             await wait_for(pilot, lambda: table_rows(app, "db-tables"))
             info = str(app.query_one("#db-info", Static).render())
-            assert f"Schema version: {len(db.MIGRATIONS)}" in info and "Integrity: not checked" in info
+            assert f"Schema version: {db.SCHEMA_VERSION}" in info and "Integrity: not checked" in info
             assert ["runs", "1"] in table_rows(app, "db-tables")
 
         drive(scenario)

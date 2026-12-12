@@ -197,12 +197,17 @@ def test_backup_type_upgrades_to_full_and_never_downgrades(reporter):
     assert reporter.run(run_id)["backup_type"] == "full"
 
 
-def test_events_without_run_id_each_create_a_run(backend, agent, reporter):
-    # Agents always send run_id on job events; without one every event is its own run.
-    for message in ("one", "two"):
-        resp = reporter.event(event_type="heartbeat", message=message, job_id="J", job_name="J", target_id="T")
-        assert resp.status_code == 201
-    assert len(backend.runs(agent)) == 2
+def test_events_without_run_id_are_rejected(backend, agent, reporter):
+    resp = reporter.event(event_type="heartbeat", message="one", job_id="J", job_name="J", target_id="T")
+    assert resp.status_code == 400 and "run_id" in resp.json()["error"]
+    assert backend.runs(agent) == []
+
+
+def test_absurd_timestamps_fall_back_to_server_time(backend, reporter):
+    before = time.time()
+    for bad in (1.0, time.time() + 10 * 86400, 1e18):
+        run_id = reporter.start(timestamp=bad)
+        assert before - 1 <= backend.events(run_id)[0]["timestamp"] <= time.time() + 1
 
 
 def test_payload_timestamp_is_preserved_on_the_event(backend, reporter):

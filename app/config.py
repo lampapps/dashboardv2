@@ -78,7 +78,7 @@ class Badge(_Model):
 
 
 class ServerConfig(_Model):
-    host: str = "0.0.0.0"
+    host: str = "127.0.0.1"
     port: int = Field(5002, ge=1, le=65535)
     workers: int = Field(2, ge=1, le=16)
     threads: int = Field(2, ge=1, le=32)
@@ -165,6 +165,10 @@ class RetentionConfig(_Model):
     storage_days: int = Field(365, ge=1)
 
 
+class RunsConfig(_Model):
+    stale_minutes: int = Field(360, ge=1)   # a 'running' run the agent has not touched for this long is marked failed
+
+
 class UpdateRepo(_Model):
     """A repository to look for release tags in: a built-in component (by name) with another URL, or a custom one."""
 
@@ -201,6 +205,7 @@ class Config(_Model):
     storage: StorageConfig = Field(default_factory=StorageConfig)
     email: EmailConfig = Field(default_factory=EmailConfig)
     retention: RetentionConfig = Field(default_factory=RetentionConfig)
+    runs: RunsConfig = Field(default_factory=RunsConfig)
     updates: UpdatesConfig = Field(default_factory=UpdatesConfig)
 
     @field_validator("timezone")

@@ -4,7 +4,7 @@ This document describes the HTTP API implemented in [app/web/api_ingest.py](../a
 
 It is meant to be a complete, standalone reference: a person or an AI coding assistant should be able to build a compatible agent client from this document alone, without reading the dashboard source.
 
-All agent endpoints live under `/api/v2/`. Version 0.5.0 replaced the earlier `/api/monitoring/*` endpoints; nothing of the old shape is accepted any more.
+All agent endpoints live under `/api/v2/`. This is API version 1 (dashboard 1.0.0); the earlier `/api/monitoring/*` endpoints no longer exist.
 
 ## Overview
 
@@ -19,7 +19,8 @@ All agent endpoints live under `/api/v2/`. Version 0.5.0 replaced the earlier `/
 - Host name: an agent may send its machine name in `hostname` (every endpoint except purge). It is used when present. Otherwise the `host` set at registration is used, otherwise the agent's name. A value that is not a plausible host name is ignored, not rejected. Other unknown fields are ignored.
 - Bodies must be JSON objects; otherwise the response is `400 {"error": "Request body must be a JSON object"}`. A missing required field or a field of the wrong type gives `400 {"error": "Invalid value for '<field>': <reason>"}`.
 - Text fields are untrusted: long values are truncated (for example `message` at 2000 characters) and the UI shows them as plain text.
-- Timestamps are Unix epoch seconds (integer or float).
+- Timestamps are Unix epoch seconds (integer or float). A `timestamp` that is not a finite number, is earlier than the year 2000 or is more than one day in the future is ignored and the dashboard's own time is used (the request is still accepted).
+- Limits per agent: at most 500 jobs, at most 500 targets per job (more are rejected with `409`), at most 500 `external_ids` per purge (`400`), and at most 2000 events stored per run (further non-final events are answered `201` with `"event_id": null` and not stored; a completion event is always stored).
 
 ## Identity: ids never change, names are labels
 
@@ -29,7 +30,7 @@ The dashboard keys everything on ids that the agent sends and that never change,
 | --- | --- | --- |
 | Agent | its registry id (assigned by the dashboard; the API key maps to it) | the agent name |
 | Job | `job_id`, a string the agent generates once (a UUID) and keeps in the job's config | `job_name` |
-| Target (one source and destination a job copies; a sync pair, or a snapshot job's single target) | `target_id`, unique within its job | `target_label` |
+| Target (one source and destination a job copies; a source and destination pair, or a job's single target) | `target_id`, unique within its job | `target_label` |
 
 Rules for `job_id` and `target_id`:
 
@@ -50,7 +51,7 @@ When `job_name` or `target_label` changes, the dashboard renames the stored job 
 | --- | --- | --- | --- |
 | `hostname` | string | no | The machine the agent runs on. |
 | `version` | string | no | Agent software version; kept until a later request replaces it. |
-| `agent_type` | string | no | For example `"Snapshot"`, `"Sync"`; kept likewise. |
+| `agent_type` | string | no | For example `"Backup"`, `"DNS Backup"`; kept likewise. |
 
 Response: `201 {"success": true}`.
 
@@ -71,13 +72,13 @@ One step of a job run: a start, a progress update, or the completion. Told apart
 | `target_label` | string | no | Display label of the target. |
 | `hostname` | string | no | The machine the agent runs on. |
 | `version` | string | no | Agent software version. |
-| `agent_type` | string | no | For example `"Snapshot"`, `"Sync"`. |
+| `agent_type` | string | no | For example `"Backup"`, `"DNS Backup"`. |
 | `event_type` | string | no | `"heartbeat"`, `"backup_complete"` or `"error"`. |
 | `message` | string | no | Human-readable description of the event. |
 | `stage` | string | no | Short label for the current stage (progress events). |
 | `timestamp` | number | no | Unix epoch seconds; defaults to the dashboard's time. |
-| `run_id` | string | no | A UUID unique to one execution of one target. Correlates the start, progress and completion events of one run. Strongly recommended; without it every event creates its own run. |
-| `job_run_id` | string | no | A UUID shared by every target reported during one overall invocation (all source/destination pairs a sync agent processes in one run). Only needed by agents that report more than one target per invocation. |
+| `run_id` | string | **yes** | A non-empty string (a UUID) unique to one execution of one target. Correlates the start, progress and completion events of one run. Without it the request is a `400`. |
+| `job_run_id` | string | no | A UUID shared by every target reported during one overall invocation (all source/destination pairs an agent processes in one run). Only needed by agents that report more than one target per invocation. |
 | `backup_type` | string | no | For example `"full"`, `"incremental"`. A later `"full"` upgrades the stored type; it never downgrades. |
 | `source` | string | no | What this run read (captured when the run is created). |
 | `destination` | string | no | What this run wrote (captured when the run is created). |
@@ -101,7 +102,7 @@ A `null` for an optional field counts as absent.
 1. The key is validated (`401` or `403` on failure).
 2. The agent's last-contact time is updated, together with `version`, `agent_type` and `hostname` when given.
 3. The job (`job_id`) and target (`target_id`) are created when first seen, and renamed when `job_name` or `target_label` differ from what is stored.
-4. The run is looked up by `run_id` within the target. If none exists it is created with status `running` from `backup_type`, `source`, `destination` and `job_run_id`. If one exists it is reused.
+4. The run is looked up by `run_id` within the target (it is required). If none exists it is created with status `running` from `backup_type`, `source`, `destination` and `job_run_id`. If one exists it is reused.
 5. An event row is stored (`event_type`, `message`, `stage`, `error_code`, `timestamp`).
 6. If `event_type` is `"backup_complete"` or `"error"` **and** `duration_seconds` is present, the run is finalized: status, completion time, runtime, file and byte counts, error fields, `external_id`, and `percent_complete` (100 on success, unchanged otherwise).
 7. Otherwise, any of `percent_complete`, `bytes_per_second`, `eta_seconds`, `current_item`, `files_backed_up` or `bytes_backed_up` that are present are applied as a non-finalizing progress update. Omitted fields are left unchanged. A later verify-step event without `duration_seconds` never overwrites a finished run's outcome.
@@ -109,7 +110,8 @@ A `null` for an optional field counts as absent.
 #### Responses
 
 - `201 {"success": true, "event_id": <int>, "run_pk": <int>}`: event recorded.
-- `400 {"error": "..."}`: not a JSON object, a required field is missing, or a field has the wrong type.
+- `400 {"error": "..."}`: not a JSON object, a required field (including `run_id`) is missing, or a field has the wrong type.
+- `409 {"error": "..."}`: the agent already has the maximum number of jobs, or the job the maximum number of targets.
 - `401 {"error": "Missing API key (X-API-Key header)"}`
 - `403 {"error": "Invalid API key"}`, `{"error": "Agent '<name>' is disabled"}` or `{"error": "API key not accepted from this address"}`
 - `500 {"error": "Failed to process event"}`
@@ -213,7 +215,7 @@ Call this right after the agent has deleted one or more artifacts it reported ea
 | `message` | string | no | Human-readable note; a generic message is used if omitted. |
 | `timestamp` | number | no | Unix epoch seconds; defaults to the dashboard's time. |
 
-Responses: `200 {"success": true, "purged_runs": <int>}`; `400` for a missing field; `401`, `403` as above; `500 {"error": "Failed to record job target purge"}`.
+Responses: `200 {"success": true, "purged_runs": <int>}`; `400` for a missing field or more than 500 `external_ids`; `401`, `403` as above; `500 {"error": "Failed to record job target purge"}`.
 
 ```json
 POST /api/v2/purge
@@ -320,7 +322,7 @@ A health check for monitors such as Uptime Kuma. No key is needed. It returns `{
 The dashboard shows when an agent is behind the newest release of its repository, without any new endpoint or field: about once a day it looks up the newest `vMAJOR.MINOR.PATCH` tag with `git ls-remote` and compares it with the `version` the agent last reported in a heartbeat or event. For that to work an agent must:
 
 - report `version` as the exact `MAJOR.MINOR.PATCH` of its `VERSION` file (no `v` prefix, no suffix); anything else is never flagged;
-- report `agent_type` as the name the dashboard maps to its repository: `Snapshot`, `Sync` or `DNS Backup` (compared case-insensitively). A different agent adds its own mapping under `updates.repos` in the dashboard's `config.yaml`.
+- report `agent_type` as the name the dashboard maps to its repository: `Backup` (the JABS agent) or `DNS Backup` (compared case-insensitively). A different agent adds its own mapping under `updates.repos` in the dashboard's `config.yaml`.
 
 The dashboard only displays the result (top-bar badges, agent cards, the digest); it never sends an update command to an agent. See [Update notices](update-notices.md).
 
@@ -333,7 +335,7 @@ Agents cannot tell the dashboard to delete anything. The dashboard deletes runs 
 1. **Register the agent first** (`.venv/bin/python -m app agent add NAME` or the admin console). There is no self-registration. Keep the key secret (for example `JABS_AGENT_KEY` in the agent's `.env`).
 2. Give every job a `job_id` (a UUID) once, store it in the job's config, and never change it. Choose a stable `target_id` for each thing the job copies.
 3. Send the key as `X-API-Key: <key>` on every request, and the machine's name as `hostname`.
-4. Generate a `run_id` (a UUID) once per execution of a target and put it on every event of that run. If the agent reports more than one target per invocation, also generate one `job_run_id` per invocation and put it on every target's events.
+4. Generate a `run_id` (a UUID; required on every event) once per execution of a target and put it on every event of that run. If the agent reports more than one target per invocation, also generate one `job_run_id` per invocation and put it on every target's events.
 5. Send a start event with `event_type="heartbeat"`, `job_id`, `job_name`, `target_id`, `target_label`, `backup_type` and optionally `source`/`destination`. These are captured when the run is created.
 6. Optionally send progress events with the same `run_id`, `job_id` and `target_id`.
 7. On completion, send exactly one event with `event_type="backup_complete"` (success) or `"error"` (failure), including `status`, `duration_seconds` and the counts (or `error_code`/`error_message`).
@@ -349,8 +351,8 @@ The dashboard's `VERSION` (reported by `GET /api/heartbeat`) follows semantic ve
 - **MINOR:** additive only: new endpoints, optional fields and opt-in features. Existing agents keep working.
 - **PATCH:** fixes.
 
-Agents are versioned independently, and each agent's README lists under Requirements the dashboard it works with. The dashboard is optional for agents, so an incompatible dashboard is a reason to update an agent, never a reason for a job to fail. Before dashboard 1.0.0 (the 0.x releases) nothing is promised: 0.5.0 changed the identity model and the endpoints together.
+Dashboard 1.0.0 is the first stable API: it requires `run_id` on every event and enforces the limits above, which earlier 0.x agents that omitted `run_id` do not satisfy. Agents are versioned independently, and each agent's README lists under Requirements the dashboard it works with. The dashboard is optional for agents, so an incompatible dashboard is a reason to update an agent, never a reason for a job to fail. The 0.x releases promised nothing. Before a 1.x release that has to keep data across versions, the dashboard may still change its schema without migrations.
 
 ## Reference implementation
 
-[snapshot_agent/app/dashboard.py](../../snapshot_agent/app/dashboard.py) is the reference client: heartbeats, events (with `external_id`), `purge` (with the list of snapshots a prune removed), `/api/v2/storage` and `/api/v2/jobs`.
+The client in the `jabs-agent` repository (`jabs-agent`, which replaces the old snapshot and sync agents) is the reference: heartbeats, events (with `external_id`), `purge` (with the list of snapshots a prune removed), `/api/v2/storage` and `/api/v2/jobs`.

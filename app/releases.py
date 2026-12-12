@@ -16,10 +16,8 @@ logger = logging.getLogger(__name__)
 # Built-in components. `agent_type` is what the agent reports in its heartbeat.
 BUILTIN = {
     "dashboard": {"label": "Dashboard", "url": "https://github.com/lampapps/dashboardv2.git", "agent_type": ""},
-    "snapshot": {"label": "Snapshot agent", "url": "https://github.com/lampapps/jabs-snapshot-agent.git",
-                 "agent_type": "Snapshot"},
-    "sync": {"label": "Sync agent", "url": "https://github.com/lampapps/sync_agent.git", "agent_type": "Sync"},
-    "dns": {"label": "DNS backup agent", "url": "https://github.com/lampapps/jabs-dns-backup-agent.git",
+    "agent": {"label": "JABS agent", "url": "https://github.com/lampapps/jabs-agent.git", "agent_type": "Backup"},
+    "dns": {"label": "DNS Backup", "url": "https://github.com/lampapps/jabs-dns-backup-agent.git",
             "agent_type": "DNS Backup"},
 }
 LAST_CHECK = "releases_last_check"

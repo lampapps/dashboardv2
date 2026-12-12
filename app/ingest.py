@@ -4,6 +4,7 @@ An agent is identified by its registry id, a job by the `job_id` the agent sends
 within that job. Names and labels are display text: when one changes, the row is renamed and history stays.
 """
 
+import math
 import sqlite3
 from typing import Any, Optional, Union
 
@@ -22,13 +23,33 @@ _STRING_LIMITS = {
     "job_name": 200, "backup_type": 50, "external_id": 500,
     "source": 1000, "destination": 1000, "current_item": 1000, "cron": 100,
 }
-_KEYS = ("job_id", "target_id")   # required on an event: an empty one is a validation error, not a blank
+_KEYS = ("job_id", "target_id", "run_id")   # required on an event: an empty one is a validation error, not a blank
 
 DEFAULT_PURGE_MESSAGE = "Job target artifact(s) purged by agent"
 
 MAX_JOBS = 200
 MAX_TARGETS_PER_JOB = 200
 MAX_SCHEDULES_PER_JOB = 20
+# What an agent may create over time (events and jobs reports both create rows), so a buggy or hostile agent cannot
+# grow the database without bound.
+MAX_STORED_JOBS = 500
+MAX_STORED_TARGETS = 500
+MAX_EVENTS_PER_RUN = 2000
+MAX_PURGE_IDS = 500
+# Timestamps an agent sends are only trusted inside this window; anything else is replaced by the server's time.
+MIN_TIMESTAMP = 946684800.0   # 2000-01-01
+MAX_FUTURE_S = 86400
+
+
+class LimitExceeded(Exception):
+    """An agent tried to create more jobs or targets than allowed; the message says which."""
+
+
+def event_time(value: Number, now: float) -> float:
+    """The agent's timestamp when it is a plausible time (finite, after 2000, at most a day ahead), else `now`."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        return now
+    return value if MIN_TIMESTAMP <= value <= now + MAX_FUTURE_S else now
 
 
 def _clean(value: Any, limit: int) -> Any:
@@ -117,7 +138,7 @@ class EventPayload(_Reporter):
     message: Optional[str] = None
     stage: Optional[str] = None
     timestamp: Number = None
-    run_id: Optional[str] = None
+    run_id: str = Field(min_length=1)
     job_run_id: Optional[str] = None
     job_id: str = Field(min_length=1)
     job_name: Optional[str] = None
@@ -160,7 +181,7 @@ class PurgePayload(BaseModel):
 
     job_id: str = Field(min_length=1)
     target_id: str = Field(min_length=1)
-    external_ids: Optional[list[Any]] = None
+    external_ids: Optional[list[Any]] = Field(None, max_length=MAX_PURGE_IDS)
     message: Optional[str] = None
     timestamp: Number = None
 
@@ -211,6 +232,8 @@ def _job(conn: sqlite3.Connection, agent_id: str, job_key: str, name: Optional[s
     """The row of an agent's job, created when first seen and renamed when the agent's label changes."""
     row = conn.execute("SELECT id, name FROM jobs WHERE agent_id = ? AND job_key = ?", (agent_id, job_key)).fetchone()
     if row is None:
+        if conn.execute("SELECT COUNT(*) FROM jobs WHERE agent_id = ?", (agent_id,)).fetchone()[0] >= MAX_STORED_JOBS:
+            raise LimitExceeded(f"this agent already has {MAX_STORED_JOBS} jobs; no more can be created")
         return conn.execute(
             "INSERT INTO jobs (agent_id, job_key, name, active, reported_at, updated_at) VALUES (?, ?, ?, 1, ?, ?)",
             (agent_id, job_key, name or job_key, now if reported else None, now)).lastrowid
@@ -226,6 +249,8 @@ def _target(conn: sqlite3.Connection, job_pk: int, key: str, label: Optional[str
     row = conn.execute("SELECT id, label, source, destination FROM targets WHERE job_id = ? AND target_key = ?",
                        (job_pk, key)).fetchone()
     if row is None:
+        if conn.execute("SELECT COUNT(*) FROM targets WHERE job_id = ?", (job_pk,)).fetchone()[0] >= MAX_STORED_TARGETS:
+            raise LimitExceeded(f"this job already has {MAX_STORED_TARGETS} targets; no more can be created")
         return conn.execute(
             "INSERT INTO targets (job_id, target_key, label, source, destination, active, updated_at) "
             "VALUES (?, ?, ?, ?, ?, 1, ?)", (job_pk, key, label or key, source or "", destination or "", now)).lastrowid
@@ -238,11 +263,8 @@ def _target(conn: sqlite3.Connection, job_pk: int, key: str, label: Optional[str
 
 
 def _find_or_create_run(conn: sqlite3.Connection, target_pk: int, p: EventPayload, now: float) -> int:
-    row = None
-    if p.run_id:
-        row = conn.execute(
-            "SELECT id, backup_type FROM runs WHERE target_pk = ? AND run_id = ?", (target_pk, p.run_id)
-        ).fetchone()
+    row = conn.execute(
+        "SELECT id, backup_type FROM runs WHERE target_pk = ? AND run_id = ?", (target_pk, p.run_id)).fetchone()
     if row is None:
         cursor = conn.execute(
             "INSERT INTO runs (target_pk, run_id, job_run_id, backup_type, source, destination, status, "
@@ -303,7 +325,7 @@ def _store_event(conn: sqlite3.Connection, run_pk: int, p: EventPayload, now: fl
     return conn.execute(
         "INSERT INTO events (run_pk, event_type, message, stage, error_code, timestamp, created_at) "
         "VALUES (?, ?, ?, ?, ?, ?, ?)",
-        (run_pk, event_type, message, p.stage, p.error_code, p.timestamp or now, now),
+        (run_pk, event_type, message, p.stage, p.error_code, event_time(p.timestamp, now), now),
     ).lastrowid
 
 
@@ -314,11 +336,13 @@ def record_event(conn: sqlite3.Connection, agent, p: EventPayload, now: float) -
         job_pk = _job(conn, agent.id, p.job_id, p.job_name, now)
         target_pk = _target(conn, job_pk, p.target_id, p.target_label, now)
         run_pk = _find_or_create_run(conn, target_pk, p, now)
-        event_id = _store_event(conn, run_pk, p, now)
-
         # Only a completion call carries duration_seconds, so a later verify-step event
         # (error or heartbeat without it) never overwrites the finished run's outcome.
-        if p.event_type in ("backup_complete", "error") and p.duration_seconds is not None:
+        final = p.event_type in ("backup_complete", "error") and p.duration_seconds is not None
+        event_id = None
+        if final or conn.execute("SELECT COUNT(*) FROM events WHERE run_pk = ?", (run_pk,)).fetchone()[0] < MAX_EVENTS_PER_RUN:
+            event_id = _store_event(conn, run_pk, p, now)
+        if final:
             _finalize(conn, run_pk, p, now)
         else:
             _apply_progress(conn, run_pk, p, now)
@@ -372,7 +396,7 @@ def record_purge(conn: sqlite3.Connection, agent, p: PurgePayload, now: float) -
             conn.execute(
                 "INSERT INTO events (run_pk, event_type, message, timestamp, created_at) "
                 "VALUES (?, 'purged', ?, ?, ?)",
-                (run_pk, p.message or DEFAULT_PURGE_MESSAGE, p.timestamp or now, now),
+                (run_pk, p.message or DEFAULT_PURGE_MESSAGE, event_time(p.timestamp, now), now),
             )
         if run_pks:
             db.bump_rev(conn)

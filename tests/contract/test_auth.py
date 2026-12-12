@@ -3,7 +3,7 @@
 import pytest
 
 PATHS = ["/api/v2/events", "/api/v2/heartbeat", "/api/v2/purge", "/api/v2/jobs", "/api/v2/storage"]
-BODY = {"job_id": "J", "target_id": "T", "external_ids": ["x"], "version": "1", "jobs": [],
+BODY = {"job_id": "J", "run_id": "r1", "target_id": "T", "external_ids": ["x"], "version": "1", "jobs": [],
         "samples": [{"name": "v", "used_bytes": 1}]}
 
 
@@ -55,7 +55,7 @@ def test_json_array_body_is_400(backend, agent):
 def test_null_optional_field_values_are_treated_as_missing(backend, agent):
     resp = backend.post(
         "/api/v2/events",
-        {"version": "1.0", "job_id": "J", "target_id": "T", "job_name": None, "message": None},
+        {"version": "1.0", "job_id": "J", "target_id": "T", "run_id": "r1", "job_name": None, "message": None},
         key=agent.key,
     )
     assert resp.status_code == 201

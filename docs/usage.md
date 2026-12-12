@@ -13,7 +13,7 @@ Light and dark themes follow the toggle in the top bar. `/healthz` returns `{"st
 
 ## Commands
 
-Run as `jabs-dashboard <command>` (or `.venv/bin/python -m app <command>` in the install directory). The [admin console](admin-console.md) can do everything below; destructive commands here need `--yes`.
+Run as `jabs-dashboard <command>` (it runs as root through `sudo`; commands that write leave the config files `root:jabs-dashboard` 0640 and `data/` owned by the service account) (or `.venv/bin/python -m app <command>` in the install directory). The [admin console](admin-console.md) can do everything below; destructive commands here need `--yes`.
 
 | Command | Purpose |
 | --- | --- |
@@ -29,7 +29,7 @@ Run as `jabs-dashboard <command>` (or `.venv/bin/python -m app <command>` in the
 | `agent list`, `agent enable NAME`, `agent disable NAME` | Manage the registry; a disabled agent's key is rejected |
 | `agent set NAME [--host H] [--grace-minutes N] [--notes T] [--allowed-ip IP] [--alerts/--no-alerts]` | Change an agent's settings (an empty `--allowed-ip ''` clears the restriction) |
 | `agent rename NAME NEW_NAME` | Change an agent's name; only the label changes, its id, key, settings and history stay and the agent needs no change. Refused when `NEW_NAME` is registered |
-| `agent adopt` | Give an id to every agent in `agents.yaml` that lacks one (needed once after upgrading from 0.4) |
+| `agent adopt` | Give an id to every agent in `agents.yaml` that lacks one (for an `agents.yaml` written by hand without ids) |
 | `agent rekey NAME` | Issue a new API key for an agent (printed once); the old key stops working at once, the id, name and history stay |
 | `agent check-key` | Find which agent an API key belongs to, and whether it would be accepted; the key is read from a hidden prompt, or from stdin when piped (`echo "$KEY" \| ... agent check-key`) |
 | `agent remove NAME --yes [--purge-history]` | Delete an agent from the registry; `--purge-history` also deletes its runs, status and storage samples |
@@ -47,4 +47,4 @@ Run as `jabs-dashboard <command>` (or `.venv/bin/python -m app <command>` in the
 
 ## Periodic tasks
 
-The timer runs `python -m app tick` every 5 minutes: daily rollup, agent status changes, alerts, digest, drive and S3 sampling, the daily release look-up, and deleting runs and events older than `retention.runs_days` (their per-day counts stay for `rollup_days`) and old status and storage data. A failing task is logged and does not stop the others.
+The timer runs `python -m app tick` every 5 minutes: failing runs that have gone quiet (a run still `running` with no update for `runs.stale_minutes`, default 360, becomes `failed` with "No updates from the agent (interrupted?)"), daily rollup, agent status changes, alerts, digest, drive and S3 sampling, the daily release look-up, and deleting runs and events older than `retention.runs_days` (their per-day counts stay for `rollup_days`) and old status and storage data. A failing task is logged and does not stop the others.

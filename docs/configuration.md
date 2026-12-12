@@ -2,11 +2,11 @@
 
 | File | What it holds |
 | --- | --- |
-| `config/config.yaml` | Timezone, server, status badges, storage drives and S3 buckets, email, retention, [update notices](update-notices.md). Every key is documented in `config.example.yaml`. Read at start-up, so restart the service after editing |
+| `config/config.yaml` | Timezone, server (`host` is `127.0.0.1`; see [reaching the dashboard](install.md#reaching-the-dashboard)), `runs.stale_minutes` (default 360: a run still `running` with no update for that long is marked failed), status badges, storage drives and S3 buckets, email, retention, [update notices](update-notices.md). Every key is documented in `config.example.yaml`. Read at start-up, so restart the service after editing |
 | `config/agents.yaml` | The agent registry. Keys are stored only as SHA-256 hashes. Managed with the `agent` commands or the console; edits take effect without a restart |
 | `.env` | Secrets: `JABS_SMTP_USERNAME`, `JABS_SMTP_PASSWORD`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`. `ENV_MODE=development` raises logging to DEBUG and prefixes email subjects with `[DEV]` |
 
-The files are untracked and have an `*.example.*` template beside them (`.env.example`), so [updates](updating.md) never touch them. Check them with `jabs-dashboard config` or the console's Files tab.
+The config files are `root:jabs-dashboard` mode 0640 (the service reads them but cannot change them); the console and the CLI restore that after every write. The files are untracked and have an `*.example.*` template beside them (`.env.example`), so [updates](updating.md) never touch them. Check them with `jabs-dashboard config` or the console's Files tab.
 
 ## Agents
 

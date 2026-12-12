@@ -83,12 +83,28 @@ def unit_status(unit: str) -> dict:
             "since": props.get("ActiveEnterTimestamp") or "-", "next": props.get("NextElapseUSecRealtime") or "-"}
 
 
+NEEDS_ROOT = "This needs root: run the console with sudo (`sudo jabs-dashboard`)."
+
+
+class NotRoot(ValueError):
+    """A service-control action was attempted by a user who is not root."""
+
+
+def is_root() -> bool:
+    return os.geteuid() == 0
+
+
+def require_root() -> None:
+    if not is_root():
+        raise NotRoot(NEEDS_ROOT)
+
+
 def control_command(action: str, unit: str) -> list:
-    """The command that changes a unit's state; sudo is added for non-root users."""
+    """The command that changes a unit's state; the console runs as root, so it is a plain systemctl call."""
     if action not in ACTIONS:
         raise ValueError(f"unknown action '{action}'")
-    command = ["systemctl", action, unit]
-    return command if os.geteuid() == 0 else ["sudo", *command]
+    require_root()
+    return ["systemctl", action, unit]
 
 
 def installed_user(base: str) -> str:
@@ -102,20 +118,17 @@ def installed_user(base: str) -> str:
 
 def install_command(base: str, user: str) -> list:
     """The command that (re)installs the units from this install's deploy/install.sh."""
+    require_root()
     command = [str(CODE_DIR / "deploy" / "install.sh"), "--name", base]
-    if user:
-        command += ["--user", user]
-    return command if os.geteuid() == 0 else ["sudo", *command]
-
-
-def _privileged(command: list) -> list:
-    return command if os.geteuid() == 0 else ["sudo", *command]
+    return command + ["--user", user] if user else command
 
 
 def stop_command(base: str) -> list:
     """Stops the web service and the tick timer and service, so nothing runs from the tree while it is replaced."""
-    return _privileged(["systemctl", "stop", f"{base}.service", f"{base}-tick.timer", f"{base}-tick.service"])
+    require_root()
+    return ["systemctl", "stop", f"{base}.service", f"{base}-tick.timer", f"{base}-tick.service"]
 
 
 def start_command(base: str) -> list:
-    return _privileged(["systemctl", "start", f"{base}.service", f"{base}-tick.timer"])
+    require_root()
+    return ["systemctl", "start", f"{base}.service", f"{base}-tick.timer"]

@@ -16,7 +16,7 @@ class TestCli:
     def test_initdb(self, home, capsys):
         code, out, _ = run_cli(capsys, "initdb")
         assert code == 0
-        assert f"schema version {len(db.MIGRATIONS)}" in out
+        assert f"schema version {db.SCHEMA_VERSION}" in out
         assert settings.DB_PATH.exists()
 
     def test_config_reports_agents(self, home, capsys):
@@ -111,7 +111,7 @@ class TestCli:
         assert code == 0
         (copy,) = settings.BACKUP_DIR.glob("jabs-*.sqlite")
         conn = sqlite3.connect(copy)
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == len(db.MIGRATIONS)
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION
         conn.close()
 
     def test_reset_requires_confirmation(self, home, capsys):

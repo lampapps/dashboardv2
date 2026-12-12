@@ -100,10 +100,10 @@ class ServicePane(Pane):
         if base is None:
             table.clear()
             note.update("No systemd unit for this install was found. Press i to install the web service and the tick "
-                        "timer (asks for your password through sudo), or start the console with --unit NAME if it was "
+                        "timer, or start the console with --unit NAME if it was "
                         "installed under another name (see: systemctl list-unit-files 'jabs*').")
             return
-        note.update(f"Units for {base}. Changing them uses sudo, which asks for your password."
+        note.update(f"Units for {base}."
                     + await asyncio.to_thread(_update_note))
         keep = self._selected_unit()
         rows = []
@@ -160,9 +160,8 @@ class ServicePane(Pane):
             return
         ok, _ = await self.admin.confirm(
             "Update", f"Install {info['latest']} (installed: {info['version']})? The web service and the timer are "
-                      "stopped while the code is replaced and the database migrated (backed up first), then started "
-                      "again; the update is undone if the configuration no longer validates. It runs in the terminal "
-                      "because sudo asks for your password.", confirm="Update")
+                      "stopped while the code is replaced, then started again; the code goes back to the previous "
+                      "release if setup or the configuration check fails. It runs in the terminal.", confirm="Update")
         if not ok:
             return
         code = await self.admin.run_update()

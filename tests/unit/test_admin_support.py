@@ -53,14 +53,10 @@ class TestParity:
 
 
 class TestRunGuards:
-    def test_root_is_refused_when_the_install_belongs_to_someone_else(self, home, monkeypatch):
+    def test_root_is_accepted(self, home, monkeypatch):
         (home / "data").mkdir()
         monkeypatch.setattr(os, "geteuid", lambda: 0)
-        message = admin.check_user()
-        if os.stat(home / "data").st_uid == 0:
-            assert message is None
-        else:
-            assert "not as root" in message and "sudo -u" in message
+        assert admin.check_user() is None
 
     def test_a_user_who_cannot_write_the_database_is_told_to_switch(self, home):
         if os.geteuid() == 0:
@@ -238,9 +234,10 @@ class TestService:
         monkeypatch.setattr(service, "_run", FakeSystemctl({}))
         assert service.unit_status("x.service")["active"] == "unknown"
 
-    def test_sudo_is_added_for_normal_users_only(self, monkeypatch):
+    def test_commands_are_plain_and_need_root(self, monkeypatch):
         monkeypatch.setattr(os, "geteuid", lambda: 1000)
-        assert service.control_command("restart", "u.service") == ["sudo", "systemctl", "restart", "u.service"]
+        with pytest.raises(service.NotRoot, match="sudo"):
+            service.control_command("restart", "u.service")
         monkeypatch.setattr(os, "geteuid", lambda: 0)
         assert service.control_command("stop", "u.service") == ["systemctl", "stop", "u.service"]
 

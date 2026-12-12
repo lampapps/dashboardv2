@@ -307,7 +307,7 @@ class TestRestore:
         conn.close()
 
         result = maintenance.restore(backup)
-        assert result["schema_version"] == len(db.MIGRATIONS)
+        assert result["schema_version"] == db.SCHEMA_VERSION
         assert result["safety_copy"].exists()
         fresh = db.connect()
         try:

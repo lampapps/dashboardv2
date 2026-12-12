@@ -22,8 +22,8 @@ def _run(conn, agent="a", run_id="r1"):
 
 def test_init_creates_the_latest_schema_and_is_idempotent(tmp_path):
     path = tmp_path / "t.sqlite"
-    assert db.init_db(path) == len(db.MIGRATIONS)
-    assert db.init_db(path) == len(db.MIGRATIONS)
+    assert db.init_db(path) == db.SCHEMA_VERSION
+    assert db.init_db(path) == db.SCHEMA_VERSION
     conn = db.connect(path)
     tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
     conn.close()
@@ -44,10 +44,10 @@ def test_database_newer_than_the_code_is_refused(tmp_path):
         db.init_db(path)
 
 
-def test_failed_migration_rolls_back(tmp_path, monkeypatch):
-    monkeypatch.setattr(db, "MIGRATIONS", [["CREATE TABLE a (x)", "THIS IS NOT SQL"]])
+def test_failed_schema_rolls_back(tmp_path, monkeypatch):
+    monkeypatch.setattr(db, "SCHEMA", ["CREATE TABLE a (x)", "THIS IS NOT SQL"])
     path = tmp_path / "t.sqlite"
-    with pytest.raises(db.DbError, match="migration 1"):
+    with pytest.raises(db.DbError):
         db.init_db(path)
     conn = db.connect(path)
     assert db.schema_version(conn) == 0

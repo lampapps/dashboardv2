@@ -59,7 +59,7 @@ def add_run(conn: sqlite3.Connection, agent: str = "a", job: str = "J", status: 
         "INSERT INTO runs (target_pk, run_id, job_run_id, backup_type, source, destination, status, started_at, "
         "completed_at, runtime_seconds, files_count, bytes_processed, error_message, percent_complete, external_id, "
         "updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        (target_pk, run_id, job_run_id, backup_type, source, destination, status, started,
+        (target_pk, run_id or uuid.uuid4().hex, job_run_id, backup_type, source, destination, status, started,
          started + (runtime or 0) if finished else None, runtime if finished else None, files, bytes_, error, percent,
          external_id, started))
     run_pk = cursor.lastrowid

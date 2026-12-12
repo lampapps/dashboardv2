@@ -1,11 +1,10 @@
 """Interactive administration console (`python -m app admin`). Textual is imported only when it runs."""
 
 import os
-import pwd
 import sys
 from typing import Optional
 
-from .. import settings
+from .. import perms, settings
 
 # Every command-line subcommand must be doable in the console: "subcommand" -> the action id a tab registers in its
 # ACTIONS. tests/unit/test_admin_parity.py fails when a subcommand is added without an entry here.
@@ -43,23 +42,12 @@ NOT_COVERED = {"admin"}
 
 
 def check_user() -> Optional[str]:
-    """A message when running as this user would damage the install, else None."""
+    """A message when this user cannot run the console on a production install, else None. The console runs as root
+    (`sudo jabs-dashboard`); a development copy owned by the current user needs no privileges."""
     if os.geteuid() == 0:
-        try:
-            owner = settings.DATA_DIR.stat().st_uid
-        except OSError:
-            return None
-        if owner != 0:
-            try:
-                name = pwd.getpwuid(owner).pw_name
-            except KeyError:
-                name = str(owner)
-            return ("Run the console as the user that owns the install, not as root: files created as root can stop "
-                    f"the dashboard from writing its own database.\n  sudo -u {name} {sys.executable} -m app admin")
         return None
     if settings.DB_PATH.exists() and not os.access(settings.DB_PATH, os.W_OK):
-        return (f"{settings.DB_PATH} is not writable by this user. Run the console as the user that owns the install "
-                "(the one the service runs as).")
+        return (f"{settings.DB_PATH} is not writable by this user. Run the console with sudo: sudo jabs-dashboard")
     return None
 
 
@@ -77,5 +65,8 @@ def run(unit: Optional[str] = None) -> int:
     from .app import AdminApp  # pylint: disable=import-outside-toplevel
 
     capture = logs.install()
-    AdminApp(unit, capture).run()
+    try:
+        AdminApp(unit, capture).run()
+    finally:
+        perms.fix_permissions()
     return 0

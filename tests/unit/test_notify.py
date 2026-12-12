@@ -161,19 +161,16 @@ class TestMailer:
         self.send({"from_addr": "jabs@example.com"})
         assert smtp[-1][1]["From"] == "jabs@example.com"
 
-    def test_the_older_short_variable_names_still_log_in(self, smtp, monkeypatch):
-        monkeypatch.setenv("JABS_SMTP_USER", "old@example.com")
-        monkeypatch.setenv("JABS_SMTP_PASS", "oldpw")
-        assert self.send({"smtp_port": 587}) is True
-        assert [entry[0] for entry in smtp] == ["connect", "starttls", "login", "send"]
-        assert smtp[-1][1]["From"] == "old@example.com"
-
-    def test_the_new_names_win_over_the_old_ones(self, monkeypatch):
+    def test_the_older_short_variable_names_are_ignored(self, monkeypatch):
+        monkeypatch.delenv("JABS_SMTP_USERNAME", raising=False)
+        monkeypatch.delenv("JABS_SMTP_PASSWORD", raising=False)
         monkeypatch.setenv("JABS_SMTP_USER", "old")
         monkeypatch.setenv("JABS_SMTP_PASS", "oldpw")
-        monkeypatch.setenv("JABS_SMTP_USERNAME", "new")
-        monkeypatch.setenv("JABS_SMTP_PASSWORD", "newpw")
-        assert settings.smtp_login() == ("new", "newpw")
+        assert not settings.smtp_login()[0]
+
+    def test_a_login_without_tls_is_refused(self, smtp, monkeypatch):
+        assert self.send({"smtp_port": 587, "use_tls": False}) is False
+        assert not smtp
 
     def test_port_465_uses_implicit_tls(self, smtp):
         assert self.send({"smtp_port": 465, "from_addr": "j@example.com"}) is True
@@ -212,7 +209,6 @@ class TestMailer:
 
     def test_login_hint(self, monkeypatch):
         monkeypatch.delenv("JABS_SMTP_USERNAME", raising=False)
-        monkeypatch.delenv("JABS_SMTP_USER", raising=False)
         assert "not set" in mailer.smtp_login_hint(make_config().email)
         monkeypatch.setenv("JABS_SMTP_USERNAME", "u")
         monkeypatch.setenv("JABS_SMTP_PASSWORD", "p")

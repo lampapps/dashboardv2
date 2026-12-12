@@ -4,8 +4,10 @@
 # IANA timezone used to group days and to display times.
 timezone: "America/New_York"
 
+# host 127.0.0.1 listens on this machine only: put a reverse proxy (Caddy, nginx) in front for TLS and for other
+# machines. Use "0.0.0.0" only on a trusted LAN (agents then send their API key over plain HTTP).
 server:
-  host: "0.0.0.0"
+  host: "127.0.0.1"
   port: 5002
   workers: 2
   threads: 2
@@ -58,6 +60,9 @@ retention:
   status_days: 365       # agent up/down history
   storage_days: 365      # storage samples
 
+runs:
+  stale_minutes: 360     # a run still 'running' with no update from its agent for this long is marked failed
+
 # Update notices: about once a day the tick looks for the newest release tag (vMAJOR.MINOR.PATCH) of the dashboard and
 # of each agent type in their GitHub repositories (`git ls-remote`, so the host needs git and internet access) and
 # compares it with the version each one reports. The dashboard only shows the result; nothing is ever installed
@@ -65,11 +70,11 @@ retention:
 updates:
   check: true            # false turns the look-up off
   in_digest: true        # list what is out of date in the digest email
-  # Built-in components: dashboard, snapshot, sync and dns (the agent types Snapshot, Sync and DNS Backup).
+  # Built-in components: dashboard, agent and dns (the agent types Backup and DNS Backup).
   # Use a name to point one at another repository (for example a fork), or add a name for your own agent.
   repos:
-#    - name: "snapshot"
-#      url: "https://github.com/example/jabs-snapshot-agent.git"
+#    - name: "agent"
+#      url: "https://github.com/example/jabs-agent.git"
 #    - name: "myagent"
 #      url: "https://github.com/example/my-agent.git"
 #      agent_type: "My Agent"   # the agent_type it reports in its heartbeat

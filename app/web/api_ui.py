@@ -20,13 +20,20 @@ def _hosts(conn) -> dict:
     return resolve_hosts(conn, current_app.extensions["jabs_agents"].agents())
 
 
-def _respond(conn, now: float, key: str, build: Callable[[], dict]) -> Response:
-    """JSON from `build()`, or 304 while the data revision and the minute are unchanged.
+def _respond(conn, now: float, key: str, build: Callable[[], Optional[dict]], missing: str = "Not found"):
+    """JSON from `build()`, or 304 while the data revision and the minute are unchanged (so `build` is skipped).
 
-    The minute keeps relative times and agent up/down fresh without any write.
+    The minute keeps relative times and agent up/down fresh without any write. `build` returns None for a
+    404 with the `missing` message.
     """
     etag = '"%s-%d-%s"' % (db.get_meta(conn, "rev", "0"), now // 60, hashlib.sha1(key.encode()).hexdigest()[:10])
-    response = Response(status=304) if request.headers.get("If-None-Match") == etag else jsonify(build())
+    if request.headers.get("If-None-Match") == etag:
+        response = Response(status=304)
+    else:
+        payload = build()
+        if payload is None:
+            return _error(missing, 404)
+        response = jsonify(payload)
     response.headers["ETag"] = etag
     response.headers["Cache-Control"] = "no-cache"
     return response
@@ -44,8 +51,9 @@ def _text_arg(name: str) -> Optional[str]:
 @bp.get("/jobs")
 def list_jobs():
     tz = ZoneInfo(current_app.config["JABS_CONFIG"].timezone)
+    now = time.time()
     with closing(db.connect()) as conn:
-        return jsonify({"data": jobs.job_rollups(conn, tz, time.time(), _hosts(conn))})
+        return _respond(conn, now, "jobs", lambda: {"data": jobs.job_rollups(conn, tz, now, _hosts(conn))})
 
 
 @bp.get("/overview")
@@ -111,10 +119,8 @@ def job_data():
     cfg = current_app.config["JABS_CONFIG"]
     now = time.time()
     with closing(db.connect()) as conn:
-        summary = runs.job_summary(conn, cfg, now, agent, job_key, _hosts(conn))
-        if summary is None:
-            return _error("Unknown job", 404)
-        return _respond(conn, now, f"job {agent_id} {job_key}", lambda: summary)
+        return _respond(conn, now, f"job {agent_id} {job_key}",
+                        lambda: runs.job_summary(conn, cfg, now, agent, job_key, _hosts(conn)), "Unknown job")
 
 
 @bp.get("/job/runs")
@@ -140,10 +146,13 @@ def run_data(run_id: int):
     """One run with its events."""
     now = time.time()
     with closing(db.connect()) as conn:
-        detail = runs.run_detail(conn, run_id)
-        if detail is None:
-            return _error("Unknown run", 404)
-        agent = current_app.extensions["jabs_agents"].find_by_id(detail["run"]["agent_id"])
-        detail["run"]["agent"] = agent.name if agent else None
-        detail["run"]["host"] = _hosts(conn).get(detail["run"]["agent_id"], detail["run"]["agent_id"])
-        return _respond(conn, now, f"run {run_id}", lambda: detail)
+        def build() -> Optional[dict]:
+            detail = runs.run_detail(conn, run_id)
+            if detail is None:
+                return None
+            agent = current_app.extensions["jabs_agents"].find_by_id(detail["run"]["agent_id"])
+            detail["run"]["agent"] = agent.name if agent else None
+            detail["run"]["host"] = _hosts(conn).get(detail["run"]["agent_id"], detail["run"]["agent_id"])
+            return detail
+
+        return _respond(conn, now, f"run {run_id}", build, "Unknown run")

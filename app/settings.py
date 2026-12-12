@@ -34,6 +34,10 @@ DB_PATH = DATA_DIR / "jabs.sqlite"
 BACKUP_DIR = DATA_DIR / "backups"
 ENV_PATH = BASE_DIR / ".env"
 
+# The account the web service and the tick run as; the installed unit's User= wins (see perms.service_user).
+# JABS_SERVICE_USER lets bootstrap.sh --user name it before any unit exists.
+SERVICE_USER = os.environ.get("JABS_SERVICE_USER") or "jabs-dashboard"
+
 # Seconds between expected `tick` runs; gaps longer than twice this mean the dashboard was down.
 TICK_INTERVAL_S = 300
 
@@ -49,7 +53,5 @@ def env_mode() -> str:
 
 
 def smtp_login() -> tuple:
-    """(username, password) for the SMTP server. The older JABS_SMTP_USER / JABS_SMTP_PASS are still accepted."""
-    user = os.environ.get("JABS_SMTP_USERNAME") or os.environ.get("JABS_SMTP_USER") or ""
-    password = os.environ.get("JABS_SMTP_PASSWORD") or os.environ.get("JABS_SMTP_PASS") or ""
-    return user, password
+    """(username, password) for the SMTP server, from JABS_SMTP_USERNAME and JABS_SMTP_PASSWORD."""
+    return os.environ.get("JABS_SMTP_USERNAME") or "", os.environ.get("JABS_SMTP_PASSWORD") or ""

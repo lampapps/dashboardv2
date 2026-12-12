@@ -94,9 +94,9 @@ def check_backup_file(source: Path) -> int:
         raise db.DbError(f"{source} failed the integrity check: {result[0]}")
     if version < 1:
         raise db.DbError(f"{source} is not a JABS database (no schema version)")
-    if version > len(db.MIGRATIONS):
+    if version > db.SCHEMA_VERSION:
         raise db.DbError(
-            f"{source} has schema version {version}, newer than this code supports ({len(db.MIGRATIONS)})")
+            f"{source} has schema version {version}, newer than this code supports ({db.SCHEMA_VERSION})")
     return version
 
 

@@ -9,7 +9,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
-from . import config, db, mailer, maintenance, releases, settings, tick, update
+from . import config, db, mailer, maintenance, perms, releases, settings, tick, update
 
 
 def _cmd_initdb(_args: argparse.Namespace) -> int:
@@ -313,14 +313,14 @@ def _reinstall_units(base: str, old_commit: str) -> int:
     command = service.install_command(base, service.installed_user(base))
     print(f"deploy/ changed; reinstalling the units: {' '.join(command)}")
     if subprocess.run(command, check=False).returncode != 0:
-        print("Reinstalling the units failed; run `sudo deploy/install.sh` yourself.", file=sys.stderr)
+        print("Reinstalling the units failed; run `deploy/install.sh` as root yourself.", file=sys.stderr)
         return 1
     return 0
 
 
 def _cmd_update(args: argparse.Namespace) -> int:
     """Needs no valid config: an update may be what fixes it. With units installed the services are stopped while
-    the tree is replaced and started again afterwards (through sudo), whatever the outcome."""
+    the tree is replaced and started again afterwards, whatever the outcome. Installing needs root."""
     from .admin import service  # pylint: disable=import-outside-toplevel
 
     try:
@@ -342,6 +342,9 @@ def _cmd_update(args: argparse.Namespace) -> int:
             if not answer.strip().lower().startswith("y"):
                 print("Cancelled.")
                 return 1
+        if not service.is_root():
+            print("An update changes the root-owned install; run it as root: sudo jabs-dashboard update", file=sys.stderr)
+            return 1
         base = None if args.no_units else service.detect_base()
         if base:
             print(f"Stopping the services of {base} while the code is replaced ...")
@@ -352,7 +355,7 @@ def _cmd_update(args: argparse.Namespace) -> int:
             if old is not None and base:
                 code = _reinstall_units(base, old)
             elif old is not None and update.deploy_changed(old):
-                print("deploy/ changed: run `sudo deploy/install.sh` to apply it to the systemd units and the command.")
+                print("deploy/ changed: run `deploy/install.sh` as root to apply it to the systemd units and the command.")
         finally:
             if base:
                 print(f"Starting the services of {base} ...")
@@ -524,6 +527,9 @@ def main(argv: Optional[list] = None) -> int:
     except (config.ConfigError, db.DbError) as exc:
         print(exc, file=sys.stderr)
         return 1
+    finally:
+        if args.command not in ("web", "admin"):  # as root, what a command wrote must stay the service account's
+            perms.fix_permissions()
 
 
 if __name__ == "__main__":

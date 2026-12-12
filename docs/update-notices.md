@@ -1,6 +1,6 @@
 # Update notices
 
-The dashboard tells you when the dashboard itself or an agent is behind the newest release on GitHub. It only shows the result: nothing is installed, and no command is sent to an agent. Update each component on its own host (`jabs-dashboard update`, `jabs-snapshot-agent update`, and so on).
+The dashboard tells you when the dashboard itself or an agent is behind the newest release on GitHub. It only shows the result: nothing is installed, and no command is sent to an agent. Update each component on its own host (`jabs-dashboard update`, `jabs-agent update`, and so on).
 
 ## How it works
 
@@ -9,8 +9,7 @@ About once a day the tick runs `git ls-remote --tags` for the dashboard and for 
 | Component | Repository | Matched by |
 | --- | --- | --- |
 | Dashboard | `lampapps/dashboardv2` | its own `VERSION` |
-| Snapshot agent | `lampapps/jabs-snapshot-agent` | heartbeat `agent_type` `Snapshot` |
-| Sync agent | `lampapps/sync_agent` | heartbeat `agent_type` `Sync` |
+| JABS agent | `lampapps/jabs-agent` | heartbeat `agent_type` `Backup` |
 | DNS backup agent | `lampapps/jabs-dns-backup-agent` | heartbeat `agent_type` `DNS Backup` |
 
 A component is flagged only when its repository has release tags and the reported version is an exact `MAJOR.MINOR.PATCH` lower than the newest tag. A repository without tags, an install made from a branch, or an agent that reports no or an unrecognised version is never flagged.
@@ -30,8 +29,8 @@ updates:
   check: true            # false turns the look-up off
   in_digest: true        # list what is out of date in the digest email
   repos:
-    - name: "snapshot"   # a built-in name replaces its URL (for example a fork)
-      url: "https://github.com/example/jabs-snapshot-agent.git"
+    - name: "agent"      # a built-in name (dashboard, agent, dns) replaces its URL (for example a fork)
+      url: "https://github.com/example/jabs-agent.git"
     - name: "myagent"    # any other name adds your own agent
       url: "https://github.com/example/my-agent.git"
       agent_type: "My Agent"   # the agent_type it reports in its heartbeat

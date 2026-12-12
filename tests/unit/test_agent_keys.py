@@ -13,7 +13,7 @@ from app.web import create_app
 
 def event():
     return {"version": "1.0", "agent_type": "Snapshot", "event_type": "heartbeat", "message": "hi",
-            "job_id": "job-1", "target_id": "T"}
+            "job_id": "job-1", "target_id": "T", "run_id": "run-1"}
 
 
 class TestCheckKey:

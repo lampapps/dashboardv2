@@ -6,7 +6,17 @@ Type=oneshot
 User=@USER@
 WorkingDirectory=@APP_DIR@
 ExecStart=@APP_DIR@/.venv/bin/python -m app tick
+Environment=HOME=@APP_DIR@/data
 NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallFilter=@system-service
+CapabilityBoundingSet=
 ReadWritePaths=@APP_DIR@/data

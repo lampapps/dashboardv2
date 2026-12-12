@@ -1,16 +1,16 @@
 """Updating this install from its git repository. Releases are tags named vMAJOR.MINOR.PATCH; an install always
-sits at one of them (a detached HEAD), so an update never moves a branch. The database is backed up first and put
-back if the update fails, because a migration only moves forward."""
+sits at one of them (a detached HEAD), so an update never moves a branch. It runs as root, in the root-owned tree,
+and a failure after the checkout puts the previous code back."""
 
+import json
 import logging
 import os
 import re
 import subprocess
-from datetime import datetime
 from pathlib import Path
 from typing import Callable, Optional
 
-from . import db, maintenance, settings
+from . import perms, settings
 
 logger = logging.getLogger(__name__)
 
@@ -18,6 +18,7 @@ CODE_DIR = Path(__file__).resolve().parent.parent
 VERSION_PATTERN = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)$")
 GIT_TIMEOUT_S = 120
 SETUP_TIMEOUT_S = 1800
+SEEN_TAGS_FILE = "seen_tags.json"
 
 
 class UpdateError(Exception):
@@ -102,8 +103,9 @@ def deploy_changed(old: str, new: str = "HEAD") -> bool:
 
 
 def _refresh(say: Callable[[str], None]) -> None:
-    """Dependencies, missing config files, the database migrations and the config check, by the first install's script."""
-    say("Refreshing the virtual environment, migrating the database and checking the configuration ...")
+    """Dependencies, missing config files, the database schema and the config check, by the first install's script
+    (which also puts file ownership right)."""
+    say("Refreshing the virtual environment, preparing the database and checking the configuration ...")
     try:
         result = subprocess.run([str(CODE_DIR / "setup.sh"), "--quiet"], cwd=CODE_DIR, capture_output=True,
                                 text=True, timeout=SETUP_TIMEOUT_S, check=False)
@@ -114,34 +116,42 @@ def _refresh(say: Callable[[str], None]) -> None:
         raise UpdateError(f"setup.sh failed:\n{tail}")
 
 
-def _backup_database(say: Callable[[str], None]) -> Optional[Path]:
-    if not settings.DB_PATH.exists():
-        return None
-    stamp = f"{datetime.now():%Y%m%d-%H%M%S}"
-    path = settings.BACKUP_DIR / f"pre-update-{stamp}.sqlite"
-    extra = 1
-    while path.exists():  # two updates within one second
-        extra += 1
-        path = settings.BACKUP_DIR / f"pre-update-{stamp}-{extra}.sqlite"
+def _seen_tags_path() -> Path:
+    return settings.DATA_DIR / SEEN_TAGS_FILE
+
+
+def _load_seen_tags() -> dict:
     try:
-        db.backup(path)
-    except db.DbError as exc:
-        raise UpdateError(f"could not back up the database first: {exc}") from exc
-    say(f"Database backed up to {path}")
-    return path
+        data = json.loads(_seen_tags_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _remember_tag(tag: str, commit: str) -> None:
+    seen = _load_seen_tags()
+    seen[tag] = commit
+    try:
+        settings.DATA_DIR.mkdir(parents=True, exist_ok=True)
+        _seen_tags_path().write_text(json.dumps(seen, indent=1, sort_keys=True), encoding="utf-8")
+    except OSError as exc:
+        logger.warning("could not record the commit of %s: %s", tag, exc)
 
 
 def apply(target: Optional[str] = None, force: bool = False, say: Callable[[str], None] = print) -> Optional[str]:
     """Move to `target` (default: the newest release). Returns the previous commit, or None when already there.
-    A failure after the checkout goes back to the previous commit and database before raising."""
+    A failure after the checkout goes back to the previous commit before raising. A tag that now points at another
+    commit than the one installed from it before is refused (a release tag must never move)."""
     here = describe()
     if here["dirty"]:
         raise UpdateError("tracked files have local changes (see `git status`); commit, revert or stash them first")
     if here["branch"] and not force:
         raise UpdateError(f"this clone is on branch '{here['branch']}', which looks like a development copy; "
                           "installs follow release tags. Use --force to switch it to a release anyway")
+    if here["tag"] and here["tag"] not in _load_seen_tags():
+        _remember_tag(here["tag"], here["commit"])
     say("Fetching releases ...")
-    _git("fetch", "--tags", "--force", "--quiet", "origin")
+    _git("fetch", "--tags", "--quiet", "origin")  # without --force: git refuses to move a tag it already has
     tag = target or latest_tag()
     if not tag.startswith("v") or not parse_version(tag):
         raise UpdateError(f"'{tag}' is not a release tag (vMAJOR.MINOR.PATCH)")
@@ -149,6 +159,10 @@ def apply(target: Optional[str] = None, force: bool = False, say: Callable[[str]
         new = _git("rev-parse", "--verify", "--quiet", f"refs/tags/{tag}^{{commit}}")
     except UpdateError as exc:
         raise UpdateError(f"release {tag} does not exist") from exc
+    seen = _load_seen_tags().get(tag)
+    if seen and seen != new:
+        raise UpdateError(f"release {tag} now points at {new[:8]} but was {seen[:8]} when it was seen before; "
+                          "a release tag must not move, so it is not installed")
     old = here["commit"]
     if new == old:
         say(f"Already at {tag}.")
@@ -157,23 +171,18 @@ def apply(target: Optional[str] = None, force: bool = False, say: Callable[[str]
     say(f"Updating {settings.VERSION} -> {tag}" + (":" if log else " (older than the installed version)"))
     if log:
         say(log)
-    saved = _backup_database(say)
     _git("checkout", "--detach", "--quiet", new)
     try:
         _refresh(say)
     except UpdateError as exc:
         say(f"Update failed, going back to {old[:8]}: {exc}")
         _git("checkout", "--detach", "--quiet", old)
-        if saved is not None:
-            try:
-                maintenance.restore(saved)
-                say("The database was put back as it was before the update.")
-            except db.DbError as again:
-                say(f"warning: could not restore the database from {saved}: {again}")
         try:
             _refresh(say)
         except UpdateError as again:
             say(f"warning: could not refresh the previous version either: {again}")
         raise UpdateError("the update was undone; nothing changed") from exc
+    _remember_tag(tag, new)
+    perms.fix_permissions()
     say(f"Now at {tag}.")
     return old

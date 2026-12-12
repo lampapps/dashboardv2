@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Installs the systemd units for the dashboard web service and its periodic-task timer, and the command NAME in
-# /usr/local/bin that opens the admin console (as the install's owner) or runs `python -m app ARGS`.
-# Run after ./setup.sh, from any directory:
+# /usr/local/bin that opens the admin console (as root, through sudo) or runs `python -m app ARGS`.
+# Run as root after ./setup.sh, from any directory:
 #   sudo deploy/install.sh [--user NAME] [--name UNIT] [--no-start] [--bin-dir DIR] [--no-wrapper | --wrapper-only]
 # Preview without touching the system:   deploy/install.sh --render-only DIR
 #
 # Run again at any time: without --user the user of the installed units is kept, so an update never drops it.
-# The first install defaults to the user that owns this directory. The service never runs as root.
+# The first install defaults to the account jabs-dashboard (made by deploy/bootstrap.sh). The service never runs as
+# root; the code tree stays root's and read-only to it, and the service may write only data/.
 # --wrapper-only  install only the command (deploy/bootstrap.sh does this before the config exists).
 # JABS_UNIT_DIR overrides /etc/systemd/system (for tests).
 set -euo pipefail
@@ -15,6 +16,7 @@ APP_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$APP_DIR"
 
 SERVICE_USER=""
+DEFAULT_USER=jabs-dashboard
 NAME=jabs-dashboard
 START=1
 RENDER_ONLY=""
@@ -48,10 +50,8 @@ die() { echo "error: $*" >&2; exit 1; }
 [[ $BIN_DIR =~ ^/[A-Za-z0-9_./-]*$ ]] || die "unsupported characters in --bin-dir"
 ((WRAPPER_ONLY && WRAPPER == 0)) && die "--wrapper-only and --no-wrapper contradict each other"
 
-OWNER=$(stat -c %U "$APP_DIR")
-
 render() {  # render SRC DEST
-    sed -e "s|@USER@|$SERVICE_USER|g" -e "s|@OWNER@|$OWNER|g" -e "s|@APP_DIR@|$APP_DIR|g" -e "s|@NAME@|$NAME|g" \
+    sed -e "s|@USER@|$SERVICE_USER|g" -e "s|@APP_DIR@|$APP_DIR|g" -e "s|@NAME@|$NAME|g" \
         "$1" > "$2"
 }
 
@@ -70,8 +70,6 @@ install_wrapper() {
 
 if ((WRAPPER_ONLY)); then
     [[ $EUID -eq 0 ]] || die "run with sudo"
-    id "$OWNER" >/dev/null 2>&1 || die "user $OWNER does not exist"
-    SERVICE_USER=$OWNER
     install_wrapper
     exit 0
 fi
@@ -82,9 +80,9 @@ if [[ -z $SERVICE_USER && -r $INSTALLED_UNIT ]]; then
     SERVICE_USER=$(sed -n 's/^User=//p' "$INSTALLED_UNIT" | head -n 1)
     [[ -z $SERVICE_USER ]] || echo "Keeping user $SERVICE_USER from the installed unit."
 fi
-SERVICE_USER=${SERVICE_USER:-$OWNER}
+SERVICE_USER=${SERVICE_USER:-$DEFAULT_USER}
 [[ $SERVICE_USER =~ ^[a-z_][a-z0-9_-]*$ ]] || die "unusual user name: $SERVICE_USER"
-[[ $SERVICE_USER != root ]] || die "do not run the service as root (this directory is owned by root? pass --user NAME)"
+[[ $SERVICE_USER != root ]] || die "do not run the service as root; use an unprivileged account (default $DEFAULT_USER)"
 
 UNITS=("$NAME.service:dashboard.service" "$NAME-tick.service:dashboard-tick.service" "$NAME-tick.timer:dashboard-tick.timer")
 
@@ -110,14 +108,11 @@ id "$SERVICE_USER" >/dev/null 2>&1 || die "user $SERVICE_USER does not exist"
 [[ -x $APP_DIR/.venv/bin/python ]] || die "no .venv found; run ./setup.sh first"
 [[ -f $APP_DIR/config/config.yaml ]] || die "config/config.yaml missing; run ./setup.sh first"
 
-# Files created under sudo end up root-owned and unreadable by the service user.
+# Root made this install: the config stays root's (readable by the service), data/ is the service's.
 mkdir -p "$APP_DIR/data"
-chown -R "$SERVICE_USER": "$APP_DIR/data"
-for entry in .env config/config.yaml config/agents.yaml; do
-    [[ -e $APP_DIR/$entry ]] && chown "$SERVICE_USER": "$APP_DIR/$entry"
-done
+.venv/bin/python -c 'import sys; from app import perms; perms.fix_permissions(sys.argv[1])' "$SERVICE_USER"
 runuser -u "$SERVICE_USER" -- "$APP_DIR/.venv/bin/python" -m app config \
-    || die "config check failed as $SERVICE_USER (fix config or file ownership)"
+    || die "config check failed as $SERVICE_USER (fix the config, or check that the account exists and can read config/)"
 
 tmp=$(mktemp)
 trap 'rm -f "${tmp:-}"' EXIT

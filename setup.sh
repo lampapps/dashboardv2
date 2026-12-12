@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # First-time setup: venv, dependencies, config files from the examples, empty database.
-# Safe to re-run; never overwrites existing files.
+# Safe to re-run; never overwrites existing files. On a production install run it as root; it then hands
+# data/ to the service account and the config files to root:service (mode 0640).
 # Usage: ./setup.sh [--dev] [--quiet]   (--dev also installs the test dependencies; --quiet skips the next-steps text)
 #        PYTHON=python3.11 ./setup.sh   (use another interpreter than python3 to create the venv)
 set -euo pipefail
@@ -18,7 +19,9 @@ done
 
 die() { echo "error: $*" >&2; exit 1; }
 
-[[ $EUID -ne 0 ]] || die "do not run setup.sh as root: it would leave root-owned files the service cannot write (run it as the user that owns the install)"
+# A production install is root's (the service account only reads it and writes data/); the venv must stay readable
+# by that account. fix_permissions below puts the config and data/ in order.
+umask 022
 
 if [[ -x .venv/bin/python ]]; then
     # The venv pins its interpreter, so an update works even when python3 is older than the one it was built with.
@@ -47,11 +50,12 @@ copy_if_missing() {  # copy_if_missing SRC DEST
 copy_if_missing config/config.example.yaml config/config.yaml
 copy_if_missing config/agents.example.yaml config/agents.yaml
 copy_if_missing .env.example .env
-chmod 600 .env
+if [[ $EUID -ne 0 ]]; then chmod 600 .env; fi   # as root, fix_permissions makes it root:service 0640
 
 mkdir -p data
 .venv/bin/python -m app config
 .venv/bin/python -m app initdb
+.venv/bin/python -c 'from app import perms; perms.fix_permissions()'
 
 ((QUIET)) && exit 0
 cat <<EOF

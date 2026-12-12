@@ -15,7 +15,7 @@ from textual.binding import Binding
 from textual.containers import Vertical
 from textual.widgets import Button, DataTable, Footer, Header, TabbedContent, TabPane
 
-from .. import config, db, settings
+from .. import config, db, perms, settings
 from . import dialogs, editor, service
 from .logs import Capture
 
@@ -140,11 +140,13 @@ class AdminApp(App):
                 await self.error(str(exc))
             except (OSError, sqlite3.Error) as exc:
                 await self.error(f"{type(exc).__name__}: {exc}")
+            finally:
+                perms.fix_permissions()  # the console is root; whatever the action wrote must stay the service's
 
         self.run_worker(runner(), group="actions", exit_on_error=True)
 
     def run_external(self, func: Callable[[], Any]) -> Any:
-        """Hand the terminal to a program (an editor, sudo) and come back afterwards."""
+        """Hand the terminal to a program (an editor, a service command) and come back afterwards."""
         with self.suspend():
             return func()
 
@@ -160,8 +162,8 @@ class AdminApp(App):
         return self.run_external(lambda: _run_visible(command))
 
     async def run_update(self) -> int:
-        """Run `update --yes` in the terminal so its sudo steps (stopping and starting the services) can ask for the
-        password."""
+        """Run `update --yes` in the terminal, where its git and setup output is shown as it happens."""
+        service.require_root()
         command = [sys.executable, "-m", "app", "update", "--yes"]
         return self.run_external(lambda: _run_visible(command, cwd=settings.BASE_DIR))
 
@@ -225,7 +227,7 @@ class AdminApp(App):
                 raise ValueError("the service never runs as root")
             return values
 
-        fields = [{"key": "user", "label": "Run as user", "kind": "text", "value": current or getpass.getuser()}]
+        fields = [{"key": "user", "label": "Run as user", "kind": "text", "value": current or perms.service_user()}]
         values = await self.form(f"{verb} {base}", fields, check, verb)
         if values is None:
             return

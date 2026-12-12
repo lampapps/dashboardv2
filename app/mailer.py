@@ -51,9 +51,13 @@ def send(email: EmailConfig, subject: str, text: str, html: str) -> bool:
     message["To"] = ", ".join(email.to_addrs)
     message.set_content(text)
     message.add_alternative(html, subtype="html")
+    implicit_tls = email.smtp_port == SMTP_SSL_PORT
+    if user and password and not email.use_tls and not implicit_tls:
+        logger.error("not sending '%s': email.use_tls is false and port %d is not %d, so the SMTP password "
+                     "would cross the network unencrypted", subject, email.smtp_port, SMTP_SSL_PORT)
+        return False
     try:
         context = ssl.create_default_context()
-        implicit_tls = email.smtp_port == SMTP_SSL_PORT
         if implicit_tls:
             server: smtplib.SMTP = smtplib.SMTP_SSL(email.smtp_server, email.smtp_port,
                                                     timeout=SMTP_TIMEOUT_S, context=context)

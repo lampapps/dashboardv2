@@ -24,7 +24,7 @@ def db_state() -> dict:
     """{'exists', 'version', 'supported', 'error'} without creating or migrating anything."""
     from .. import settings  # late: tests move the paths
 
-    info = {"exists": settings.DB_PATH.exists(), "version": None, "supported": len(db.MIGRATIONS), "error": None}
+    info = {"exists": settings.DB_PATH.exists(), "version": None, "supported": db.SCHEMA_VERSION, "error": None}
     if not info["exists"]:
         return info
     try:

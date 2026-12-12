@@ -107,7 +107,7 @@ class TestApply:
         lines = []
         return lines, lines.append
 
-    def test_moves_to_the_newest_release_refreshes_and_backs_up_the_database(self, origin, clone):
+    def test_moves_to_the_newest_release_and_refreshes(self, origin, clone):
         release(origin, "0.2.0", {"setup.sh": SETUP_OK, "app.txt": "new\n"})
         lines, say = self.messages()
         old = update.apply(say=say)
@@ -115,13 +115,11 @@ class TestApply:
         assert git(clone, "describe", "--tags", "--exact-match") == "v0.2.0"
         assert (clone / "app.txt").exists() and (clone / "ran.log").exists()
         assert any("0.2.0 - release" in line for line in lines) and lines[-1] == "Now at v0.2.0."
-        (backup,) = settings.BACKUP_DIR.glob("pre-update-*.sqlite")
-        assert any(str(backup) in line for line in lines)
 
     def test_already_there_changes_nothing(self, clone):
         lines, say = self.messages()
         assert update.apply(say=say) is None
-        assert lines[-1] == "Already at v0.1.0." and not list(settings.BACKUP_DIR.glob("*"))
+        assert lines[-1] == "Already at v0.1.0."
 
     def test_a_chosen_older_release_is_allowed(self, origin, clone):
         release(origin, "0.2.0")
@@ -165,26 +163,16 @@ class TestApply:
         assert (clone / "VERSION").read_text().strip() == "0.1.0"
         assert any("going back" in line for line in lines)
 
-    def test_a_migration_that_ran_before_the_failure_is_undone_too(self, origin, clone):
-        release(origin, "0.2.0", {"setup.sh": SETUP_MIGRATES_THEN_FAILS})
-        conn = db.connect()
-        db.set_meta(conn, "marker", "before")
-        conn.close()
-        lines, say = self.messages()
-        with pytest.raises(update.UpdateError, match="undone"):
-            update.apply(say=say)
-        assert "migrated" not in tables()
-        conn = db.connect()
-        assert db.get_meta(conn, "marker") == "before"
-        conn.close()
-        assert any("database was put back" in line for line in lines)
-
-    def test_without_a_database_there_is_nothing_to_back_up(self, origin, clone):
-        for suffix in ("", "-wal", "-shm"):
-            Path(f"{settings.DB_PATH}{suffix}").unlink(missing_ok=True)
+    def test_a_tag_that_was_moved_is_refused(self, origin, clone):
         release(origin, "0.2.0")
-        assert update.apply(say=lambda _: None)
-        assert not settings.BACKUP_DIR.exists() or not list(settings.BACKUP_DIR.glob("pre-update-*"))
+        update.apply(say=lambda _: None)
+        git(origin, "commit", "-q", "--allow-empty", "-m", "other")
+        git(origin, "tag", "-f", "v0.2.0")
+        git(clone, "checkout", "-q", "v0.1.0")
+        git(clone, "tag", "-d", "v0.2.0")
+        with pytest.raises(update.UpdateError, match="must not move"):
+            update.apply("v0.2.0", say=lambda _: None)
+        assert git(clone, "describe", "--tags", "--exact-match") == "v0.1.0"
 
     def test_deploy_changed(self, origin, clone):
         release(origin, "0.2.0", {"README.md": "x\n"})
@@ -200,6 +188,7 @@ class TestCommand:
     def systemctl(self, monkeypatch):
         """Record every command the CLI runs instead of running it; detect_base finds an installed 'jabs-x'."""
         ran = []
+        monkeypatch.setattr(service, "is_root", lambda: True)
         monkeypatch.setattr(service, "detect_base", lambda override=None: "jabs-x")
         monkeypatch.setattr(service, "installed_user", lambda base: "svc")
         monkeypatch.setattr(service, "stop_command", lambda base: ["stop", base])
@@ -252,7 +241,7 @@ class TestCommand:
     def test_no_units_leaves_systemd_alone(self, origin, clone, systemctl, capsys):
         release(origin, "0.2.0", {"deploy/unit.txt": "two\n"})
         assert cli.main(["update", "--yes", "--no-units"]) == 0
-        assert systemctl == [] and "run `sudo deploy/install.sh`" in capsys.readouterr().out
+        assert systemctl == [] and "run `deploy/install.sh`" in capsys.readouterr().out
 
     def test_without_installed_units_nothing_is_stopped(self, origin, clone, systemctl, monkeypatch):
         monkeypatch.setattr(service, "detect_base", lambda override=None: None)
@@ -262,6 +251,7 @@ class TestCommand:
     def test_a_failed_reinstall_is_reported(self, origin, clone, monkeypatch, capsys):
         release(origin, "0.2.0", {"deploy/unit.txt": "two\n"})
         ran = []
+        monkeypatch.setattr(service, "is_root", lambda: True)
         monkeypatch.setattr(service, "detect_base", lambda override=None: "jabs-x")
         monkeypatch.setattr(service, "installed_user", lambda base: "svc")
         monkeypatch.setattr(service, "stop_command", lambda base: ["stop"])
@@ -282,14 +272,20 @@ class TestServiceHelpers:
         monkeypatch.setattr(service, "UNIT_DIR", tmp_path)
         (tmp_path / "jabs-x.service").write_text("[Service]\nUser=svc\nExecStart=/x\n")
         assert service.installed_user("jabs-x") == "svc" and service.installed_user("jabs-none") == ""
-        command = service.install_command("jabs-x", "svc")
-        assert command[-4:] == [str(service.CODE_DIR / "deploy" / "install.sh"), "--name", "jabs-x", "--user", "svc"][-4:] \
-            or command[-5:] == [str(service.CODE_DIR / "deploy" / "install.sh"), "--name", "jabs-x", "--user", "svc"]
+        monkeypatch.setattr(service, "is_root", lambda: True)
+        script = str(service.CODE_DIR / "deploy" / "install.sh")
+        assert service.install_command("jabs-x", "svc") == [script, "--name", "jabs-x", "--user", "svc"]
         assert "--user" not in service.install_command("jabs-x", "")
 
-    def test_stop_and_start_cover_the_web_service_and_the_tick(self):
+    def test_stop_and_start_cover_the_web_service_and_the_tick(self, monkeypatch):
+        monkeypatch.setattr(service, "is_root", lambda: True)
         stop, start = service.stop_command("jabs-x"), service.start_command("jabs-x")
-        assert stop[-4:] == ["stop", "jabs-x.service", "jabs-x-tick.timer", "jabs-x-tick.service"]
-        assert start[-3:] == ["start", "jabs-x.service", "jabs-x-tick.timer"]
-        if os.geteuid() != 0:
-            assert stop[0] == "sudo" and start[0] == "sudo"
+        assert stop == ["systemctl", "stop", "jabs-x.service", "jabs-x-tick.timer", "jabs-x-tick.service"]
+        assert start == ["systemctl", "start", "jabs-x.service", "jabs-x-tick.timer"]
+
+    def test_an_update_needs_root(self, origin, clone, capsys, monkeypatch):
+        release(origin, "0.2.0")
+        monkeypatch.setattr(service, "is_root", lambda: False)
+        assert cli.main(["update", "--yes"]) == 1
+        assert "as root" in capsys.readouterr().err
+        assert git(clone, "describe", "--tags", "--exact-match") == "v0.1.0"

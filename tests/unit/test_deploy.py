@@ -29,11 +29,11 @@ class TestBootstrap:
                      "--ref", "v0.0.1", "--install-units")
         assert result.returncode == 0, result.stderr
         out = result.stdout
-        assert "+ useradd --system --create-home --shell /bin/bash no-such-account" in out
+        assert "+ useradd --system --no-create-home --shell /usr/sbin/nologin no-such-account" in out
         assert f"clone --quiet --branch v0.0.1 https://github.com/lampapps/dashboardv2.git {target}" in out
-        assert f"+ (as no-such-account) {target}/setup.sh --quiet" in out
+        assert f"+ JABS_SERVICE_USER=no-such-account {target}/setup.sh --quiet" in out and "(as " not in out
         assert f"+ {target}/deploy/install.sh --name jabs-dashboard --wrapper-only" in out
-        assert f"+ {target}/deploy/install.sh --name jabs-dashboard\n" in out
+        assert f"+ {target}/deploy/install.sh --name jabs-dashboard --user no-such-account\n" in out
         assert "jabs-dashboard update" in out and "register each agent" in out
         assert not target.exists()
 
@@ -91,7 +91,7 @@ class TestBootstrap:
         self.stub(stub_path, "python3.11", 'case "$1" in --version) echo Python 3.11.9;; esac\nexit 0\n')
         result = self.dry_run(stub_path, tmp_path)
         assert result.returncode == 0, result.stderr
-        assert f"(as no-such-account) PYTHON={stub_path}/python3.11 {tmp_path}/d/setup.sh --quiet" in result.stdout
+        assert f"PYTHON={stub_path}/python3.11 {tmp_path}/d/setup.sh --quiet" in result.stdout
 
     def test_it_stops_when_no_python_is_new_enough(self, stub_path, tmp_path):
         result = self.dry_run(stub_path, tmp_path)
@@ -111,11 +111,6 @@ class TestBootstrap:
 
 
 class TestSetupScript:
-    def test_it_refuses_to_run_as_root(self):
-        if os.geteuid() != 0:
-            pytest.skip("needs root")
-        assert run(SETUP).returncode != 0
-
     def test_an_unknown_option_is_refused(self):
         result = run(SETUP, "--bogus")
         assert result.returncode == 2 and "Usage" in result.stderr
@@ -153,9 +148,9 @@ class TestInstallScript:
         result, out = render("--user", "jim", "--name", "dash-test")
         assert result.returncode == 0, result.stderr
         web = (out / "dash-test.service").read_text()
-        assert "User=jim" in web and f"ExecStart={render.root}/.venv/bin/python -m app web" in web and "@" not in web
+        assert "User=jim" in web and "NoNewPrivileges=yes" in web and "ProtectSystem=strict" in web and "SystemCallFilter=@system-service" in web and f"ReadWritePaths={render.root}/data" in web and f"ExecStart={render.root}/.venv/bin/python -m app web" in web and "@system-service" in web and "@APP" not in web and "@USER@" not in web
         tick = (out / "dash-test-tick.service").read_text()
-        assert "-m app tick" in tick and "Type=oneshot" in tick and "@" not in tick
+        assert "-m app tick" in tick and "Type=oneshot" in tick and "NoNewPrivileges=yes" in tick and "@USER@" not in tick
         timer = (out / "dash-test-tick.timer").read_text()
         assert "Unit=" not in timer or "dash-test-tick.service" in timer
 
@@ -164,12 +159,10 @@ class TestInstallScript:
         assert result.returncode == 0, result.stderr
         assert (out / "jabs-dashboard.service").exists() and (out / "jabs-dashboard-tick.timer").exists()
 
-    def test_the_default_user_is_the_owner_of_the_install(self, render):
-        if os.geteuid() == 0:
-            pytest.skip("the owner would be root")
+    def test_the_default_user_is_the_dedicated_account(self, render):
         result, out = render()
         assert result.returncode == 0, result.stderr
-        assert f"User={pwd.getpwuid(os.getuid()).pw_name}" in (out / "jabs-dashboard.service").read_text()
+        assert "User=jabs-dashboard\n" in (out / "jabs-dashboard.service").read_text()
 
     def test_a_rerun_keeps_the_installed_user(self, render):
         env = self.installed_unit(render, "[Service]\nUser=svc\n")
@@ -188,13 +181,11 @@ class TestInstallScript:
         result, _ = render(*args)
         assert result.returncode != 0 and "error:" in result.stderr
 
-    def test_the_command_is_rendered_and_runs_the_app_as_the_owner(self, render):
-        if os.geteuid() == 0:
-            pytest.skip("root would need a second account")
+    def test_the_command_is_rendered_and_runs_the_app_as_root(self, render):
         result, out = render("--user", "jim")
         assert result.returncode == 0, result.stderr
         command = (out / "jabs-dashboard.command").read_text()
-        assert f"# JABS wrapper for {render.root} (" in command and not any(t in command for t in ("@APP_DIR@", "@OWNER@"))
+        assert f"# JABS wrapper for {render.root} (" in command and not any(t in command for t in ("@APP_DIR@",))
         (render.root / ".venv").unlink()
         (render.root / ".venv" / "bin").mkdir(parents=True)
         fake = render.root / ".venv" / "bin" / "python"
@@ -202,10 +193,22 @@ class TestInstallScript:
         fake.chmod(0o755)
         path = out / "jabs-dashboard.command"
         path.chmod(0o755)
-        plain = subprocess.run([str(path)], capture_output=True, text=True, check=False)
-        with_args = subprocess.run([str(path), "agent", "list"], capture_output=True, text=True, check=False)
+        bin_dir = render.root / "fakebin"
+        bin_dir.mkdir()
+        fake_id = bin_dir / "id"
+        fake_id.write_text("#!/bin/sh\necho 0\n")
+        fake_id.chmod(0o755)
+        env = {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}"}
+        plain = subprocess.run([str(path)], capture_output=True, text=True, check=False, env=env)
+        with_args = subprocess.run([str(path), "agent", "list"], capture_output=True, text=True, check=False, env=env)
         assert plain.stdout.strip() == f"cwd={render.root} args=-m app admin"
         assert with_args.stdout.strip() == f"cwd={render.root} args=-m app agent list"
+        fake_id.write_text("#!/bin/sh\necho 1000\n")
+        sudo = bin_dir / "sudo"
+        sudo.write_text('#!/bin/sh\necho "sudo $*"\n')
+        sudo.chmod(0o755)
+        again = subprocess.run([str(path), "agent", "list"], capture_output=True, text=True, check=False, env=env)
+        assert again.stdout.strip() == f"sudo -- {path} agent list"
 
     def test_wrapper_only_needs_root_and_excludes_no_wrapper(self, render):
         script = str(render.root / "deploy" / "install.sh")

@@ -81,3 +81,9 @@ def test_purge_requires_job_target_and_external_ids(reporter, body):
     resp = reporter.purge(**body)
     assert resp.status_code == 400
     assert "error" in resp.json()
+
+
+def test_too_many_external_ids_are_rejected(backend, agent):
+    resp = backend.post("/api/v2/purge", {"job_id": "J", "target_id": "T", "external_ids": [str(i) for i in range(501)]},
+                        key=agent.key)
+    assert resp.status_code == 400

@@ -3,14 +3,18 @@
 # release tag, the virtual environment, and the command that opens the admin console. Run as root, safe to re-run.
 #
 #   sudo bash bootstrap.sh [--user NAME] [--dir DIR] [--name NAME] [--ref TAG] [--yes] [--no-deps]
-#                          [--no-password] [--no-sudo-group] [--install-units] [--python CMD] [--dry-run]
+#                          [--install-units] [--python CMD] [--dry-run]
+#
+# The tree in DIR belongs to root and the service never writes to it. The web service and the periodic tasks run as
+# the system account NAME (default jabs-dashboard: no login shell, no password, not in sudo), which may read the
+# config and write only data/. The admin console runs as root: `sudo jabs-dashboard`.
 #
 # Python 3.11 or newer is looked up as python3, then python3.14 ... python3.11, so a newer interpreter that is
 # installed but not the default is used; --python CMD chooses one explicitly.
 # It never starts the services unless you pass --install-units: configure first
 # (the console's Service tab, or `sudo DIR/deploy/install.sh`, installs it afterwards).
-# Other JABS components on the same host share only the account and its groups; every directory, unit and command
-# is named after the component, so installs do not collide. To reuse this script for another one, change only
+# Other JABS components on the same host share nothing: every account, directory, unit and command is named after
+# the component, so installs do not collide. To reuse this script for another one, change only
 # the block below.
 set -euo pipefail
 
@@ -20,13 +24,11 @@ REPO_URL=https://github.com/lampapps/dashboardv2.git
 APT_PACKAGES_TOOLS=(git)   # command -> apt package, same name; python is handled separately
 # ----------------------------------------------------------------------------------------------------------
 
-SVC_USER=jabs
+SVC_USER=jabs-dashboard   # --user changes it
 DIR=""
 REF=""
 YES=0
 DEPS=1
-PASSWORD=1
-SUDO_GROUP=1
 INSTALL_UNITS=0
 DRY=0
 PYTHON_CMD=""   # interpreter handed to setup.sh (--python, else found by find_python); empty = setup.sh's python3
@@ -36,8 +38,7 @@ say() { echo "==> $*"; }
 
 usage() {
     echo "Usage: sudo bash bootstrap.sh [--user NAME] [--dir DIR] [--name NAME] [--ref TAG] [--yes] [--no-deps]" >&2
-    echo "                            [--no-password] [--no-sudo-group] [--install-units]" >&2
-    echo "                            [--python CMD] [--dry-run]" >&2
+    echo "                            [--install-units] [--python CMD] [--dry-run]" >&2
     exit 2
 }
 
@@ -49,8 +50,6 @@ while (($#)); do
         --ref) [[ $# -ge 2 ]] || usage; REF=$2; shift 2 ;;
         --yes) YES=1; shift ;;
         --no-deps) DEPS=0; shift ;;
-        --no-password) PASSWORD=0; shift ;;
-        --no-sudo-group) SUDO_GROUP=0; shift ;;
         --install-units) INSTALL_UNITS=1; shift ;;
         --python) [[ $# -ge 2 ]] || usage; PYTHON_CMD=$2; shift 2 ;;
         --dry-run) DRY=1; shift ;;
@@ -82,12 +81,6 @@ confirm() {  # confirm QUESTION: yes with --yes, else ask on the terminal
     local answer
     read -r -p "$1 [y/N] " answer </dev/tty
     [[ $answer == [yY]* ]]
-}
-
-as_user() {  # as_user CMD...: run as the service account with its own HOME
-    local home
-    home=$(getent passwd "$SVC_USER" | cut -d: -f6)
-    runuser -u "$SVC_USER" -- env HOME="${home:-/}" "$@"
 }
 
 python_ok() { "$1" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' 2>/dev/null; }
@@ -132,26 +125,8 @@ ensure_user() {
     if id "$SVC_USER" >/dev/null 2>&1; then
         say "account $SVC_USER exists"
     else
-        say "creating account $SVC_USER"
-        run useradd --system --create-home --shell /bin/bash "$SVC_USER"
-    fi
-    # systemd-journal lets the console show the run's output; sudo lets it start run units (it asks for the password).
-    getent group systemd-journal >/dev/null && run usermod -aG systemd-journal "$SVC_USER"
-    if ((SUDO_GROUP)) && getent group sudo >/dev/null; then
-        run usermod -aG sudo "$SVC_USER"
-    fi
-}
-
-ensure_password() {
-    ((PASSWORD && ! DRY)) || return 0
-    local state
-    state=$(passwd -S "$SVC_USER" | awk '{print $2}')
-    [[ $state == P ]] && return 0
-    if have_tty; then
-        say "set a password for $SVC_USER (the console asks for it when it uses sudo)"
-        passwd "$SVC_USER" </dev/tty
-    else
-        echo "warning: $SVC_USER has no password; set one with: sudo passwd $SVC_USER" >&2
+        say "creating the service account $SVC_USER (no login, no password, no home)"
+        run useradd --system --no-create-home --shell /usr/sbin/nologin "$SVC_USER"
     fi
 }
 
@@ -162,7 +137,7 @@ latest_tag() {
 
 ensure_clone() {
     if [[ -d $DIR/.git ]]; then
-        [[ $(stat -c %U "$DIR") == "$SVC_USER" ]] || die "$DIR is not owned by $SVC_USER"
+        [[ $(stat -c %u "$DIR") -eq 0 ]] || die "$DIR is not owned by root"
         say "$DIR is already a clone; to move to a newer release run: $NAME update"
         return
     fi
@@ -176,35 +151,35 @@ ensure_clone() {
     fi
     ref=${ref:-"<latest release tag>"}
     say "cloning $REPO_URL ($ref) into $DIR"
-    run install -d -o "$SVC_USER" -g "$SVC_USER" -m 0755 "$DIR"
-    run as_user git -c advice.detachedHead=false clone --quiet --branch "$ref" "$REPO_URL" "$DIR"
+    run install -d -o root -g root -m 0755 "$DIR"
+    run git -c advice.detachedHead=false clone --quiet --branch "$ref" "$REPO_URL" "$DIR"
 }
 
 ((DEPS)) && ensure_dependencies
 ensure_user
-ensure_password
 ensure_clone
 
 say "setting up the virtual environment and the config files"
 if ((DRY)); then
-    echo "+ (as $SVC_USER) ${PYTHON_CMD:+PYTHON=$PYTHON_CMD }$DIR/setup.sh --quiet"
+    echo "+ JABS_SERVICE_USER=$SVC_USER ${PYTHON_CMD:+PYTHON=$PYTHON_CMD }$DIR/setup.sh --quiet"
 else
-    as_user env PYTHON="$PYTHON_CMD" bash -c 'cd "$1" && ./setup.sh --quiet' _ "$DIR"
+    env JABS_SERVICE_USER="$SVC_USER" PYTHON="$PYTHON_CMD" bash -c 'cd "$1" && ./setup.sh --quiet' _ "$DIR"
 fi
 say "installing the command /usr/local/bin/$NAME"
 run "$DIR/deploy/install.sh" --name "$NAME" --wrapper-only
 if ((INSTALL_UNITS)); then
     say "installing the systemd units"
-    run "$DIR/deploy/install.sh" --name "$NAME"
+    run "$DIR/deploy/install.sh" --name "$NAME" --user "$SVC_USER"
 fi
 
 cat <<EOF
 
 Done. Next:
-  1. Run:  $NAME          (opens the admin console as $SVC_USER; works from any admin account)
+  1. Run:  $NAME          (opens the admin console as root through sudo, from any admin account)
   2. Files tab: edit config.yaml (timezone, drives, badges, email) and .env (SMTP login, AWS keys).
   3. Agents tab: press a to register each agent; the key is shown once, with the two lines for the agent's .env.
-  4. Service tab: install the services$( ((INSTALL_UNITS)) && echo " (already done)" ), or: sudo $DIR/deploy/install.sh
-  5. Open http://$(hostname):5002/ (the port is server.port in config.yaml).
+  4. Service tab: install the services$( ((INSTALL_UNITS)) && echo " (already done)" ), or: sudo $DIR/deploy/install.sh --user $SVC_USER
+  5. Open http://127.0.0.1:5002/ (server.host and server.port in config.yaml; put a reverse proxy in front for
+     other machines, see docs/install.md).
 Later, to move to a newer release: $NAME update
 EOF

@@ -26,6 +26,8 @@ def key(home):
 
 
 def post(client, key, path=EVENTS, **fields):
+    if path == EVENTS:
+        fields.setdefault("run_id", "r0")
     return client.post(path, json=fields, headers={"X-API-Key": key})
 
 
@@ -89,6 +91,11 @@ class TestIngestHttp:
         before = meta("rev")
         post(client, key, path=PURGE, job_id="J1", target_id="T", external_ids=["x"])
         assert meta("rev") == before
+
+    def test_events_need_a_run_id(self, client, key):
+        for fields in ({}, {"run_id": ""}, {"run_id": None}):
+            resp = client.post(EVENTS, json={**ids(), **fields}, headers={"X-API-Key": key})
+            assert resp.status_code == 400 and "run_id" in resp.get_json()["error"]
 
     @pytest.mark.parametrize("fields", [{}, {"job_id": "J1"}, {"target_id": "T"}, {"job_id": " ", "target_id": "T"}])
     def test_events_need_a_job_id_and_a_target_id(self, client, key, fields):

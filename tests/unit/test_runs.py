@@ -209,6 +209,18 @@ class TestHttp:
         assert client.get("/api/ui/job/runs?" + self.q(since="24h")).get_json()["total"] == 2
         assert client.get("/api/ui/job/runs?" + self.q(limit="abc")).get_json()["limit"] == runs.DEFAULT_PAGE_SIZE
 
+    def test_job_run_and_jobs_answer_304_without_building_the_payload(self, client, monkeypatch):
+        conn = db.connect()
+        run_pk = conn.execute("SELECT id FROM runs LIMIT 1").fetchone()[0]
+        conn.close()
+        urls = ["/api/ui/job?" + self.q(), f"/api/ui/runs/{run_pk}", "/api/ui/jobs"]
+        etags = {url: client.get(url).headers["ETag"] for url in urls}
+        for name in ("job_summary", "run_detail", "job_list"):
+            if hasattr(runs, name):
+                monkeypatch.setattr(runs, name, lambda *a, **k: pytest.fail("payload built for a 304"))
+        for url in urls:
+            assert client.get(url, headers={"If-None-Match": etags[url]}).status_code == 304
+
     def test_runs_use_etags_that_depend_on_the_query(self, client):
         first = client.get("/api/ui/job/runs?" + self.q())
         assert client.get("/api/ui/job/runs?" + self.q(), headers={"If-None-Match": first.headers["ETag"]}).status_code == 304
