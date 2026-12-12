@@ -136,3 +136,16 @@ def test_backup_is_a_consistent_copy_and_never_overwrites(tmp_path, conn):
     copy.close()
     with pytest.raises(db.DbError, match="already exists"):
         db.backup(dest, source)
+
+
+def test_version_1_database_gains_job_type(tmp_path):
+    path = tmp_path / "t.sqlite"
+    db.init_db(path)
+    raw = sqlite3.connect(str(path))
+    raw.execute("ALTER TABLE jobs DROP COLUMN job_type")
+    raw.execute("PRAGMA user_version = 1")
+    raw.close()
+    assert db.init_db(path) == db.SCHEMA_VERSION
+    conn = db.connect(path)
+    assert "job_type" in {r[1] for r in conn.execute("PRAGMA table_info(jobs)")}
+    conn.close()

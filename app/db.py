@@ -14,8 +14,8 @@ class DbError(Exception):
     """Raised for schema or backup problems the caller can report to the user."""
 
 
-# The whole schema, applied in one transaction and recorded in PRAGMA user_version. There are no migrations before
-# 1.x: changing it means recreating the database (`python -m app reset`, or restoring data another way).
+# The whole schema, applied in one transaction and recorded in PRAGMA user_version. Since 1.0 a schema change
+# raises SCHEMA_VERSION and adds a step to MIGRATIONS so existing databases are upgraded in place.
 #
 # Identity: an agent is its immutable id (agents.yaml), a job is (agent, job_key) where job_key is the id the
 # agent gives it, and a target is (job, target_key). Names and labels are display text that the agent may change.
@@ -152,7 +152,11 @@ SCHEMA: list[str] = [
         error TEXT
     )""",
 ]
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
+# Steps from an older database: MIGRATIONS[n] upgrades version n to n + 1 (fresh databases use SCHEMA directly).
+MIGRATIONS: dict[int, list[str]] = {
+    1: ["ALTER TABLE jobs ADD COLUMN job_type TEXT NOT NULL DEFAULT ''"],
+}
 
 
 def connect(path: Optional[PathLike] = None) -> sqlite3.Connection:
@@ -187,8 +191,14 @@ def _create_schema(conn: sqlite3.Connection) -> None:
             # Another process may have created it while we waited for the write lock.
             if schema_version(conn) >= SCHEMA_VERSION:
                 return
-            for statement in SCHEMA:
-                conn.execute(statement)
+            current = schema_version(conn)
+            if current == 0:
+                for statement in SCHEMA:
+                    conn.execute(statement)
+            else:
+                for version in range(current, SCHEMA_VERSION):
+                    for statement in MIGRATIONS[version]:
+                        conn.execute(statement)
             conn.execute(f"PRAGMA user_version = {int(SCHEMA_VERSION)}")
     except sqlite3.Error as exc:
         raise DbError(f"creating the schema failed: {exc}") from exc
