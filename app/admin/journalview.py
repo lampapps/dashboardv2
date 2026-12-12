@@ -1,7 +1,7 @@
 """The journal view of the Service tab: a virtual list that draws only the lines on screen.
 
 Lines are kept in memory, so changing the filter is a pass over them and loading a long history costs no more per line
-than a list append. Lines are not wrapped; scroll sideways for long ones.
+than a list append. Lines are not wrapped; scroll sideways for long ones. Text can be selected with the mouse and copied with Ctrl+C.
 """
 
 import re
@@ -11,6 +11,7 @@ from textual import events
 from textual.geometry import Size
 from textual.message import Message
 from textual.scroll_view import ScrollView
+from textual.selection import Selection
 from textual.strip import Strip
 
 from . import journal
@@ -79,13 +80,28 @@ class JournalView(ScrollView, can_focus=True):
         if self.live:
             self.call_after_refresh(self.scroll_end, animate=False)
 
+    def get_selection(self, selection: Selection) -> Optional[tuple]:
+        """The text under a mouse selection (select with the mouse, copy with Ctrl+C), one entry per line."""
+        text = "\n".join(journal.render(entry).plain for entry in self._shown)
+        return selection.extract(text), "\n"
+
+    def selection_updated(self, selection: Optional[Selection]) -> None:
+        self.refresh()
+
     def render_line(self, y: int) -> Strip:
         index = y + self.scroll_offset.y
         width = self.size.width
         if index >= len(self._shown):
             return Strip.blank(width, self.rich_style)
-        segments = list(journal.render(self._shown[index], self._highlight).render(self.app.console))
-        strip = Strip(segments).crop(self.scroll_offset.x, self.scroll_offset.x + width)
+        line = journal.render(self._shown[index], self._highlight)
+        selection = self.text_selection
+        if selection is not None:
+            span = selection.get_span(index)
+            if span is not None:
+                start, end = span
+                line.stylize(self.screen.get_component_rich_style("screen--selection"), start, None if end == -1 else end)
+        segments = list(line.render(self.app.console))
+        strip = Strip(segments).apply_offsets(0, index).crop(self.scroll_offset.x, self.scroll_offset.x + width)
         return strip.extend_cell_length(width).apply_style(self.rich_style)
 
     def on_mouse_scroll_up(self) -> None:
