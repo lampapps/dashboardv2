@@ -147,20 +147,3 @@ def detail(conn: sqlite3.Connection, cfg: Config, agent: AgentConfig, now: float
         "totals": {**_totals(conn, agent.id, now - raw_days * 86400), "days": raw_days},
         "job_rows": ctx.jobs_by_agent.get(agent.id, []),
     }
-
-
-def host_detail(conn: sqlite3.Connection, cfg: Config, configured: list, host: str, now: float,
-                range_key: str) -> Optional[dict]:
-    """Every agent and job on one host, or None when no agent resolves to that host."""
-    hosts = resolve_hosts(conn, configured)
-    members = [agent for agent in configured if hosts[agent.id] == host]
-    if not members:
-        return None
-    key, span = storage.range_seconds(range_key)
-    start = now - span
-    ctx = _Context(conn, cfg, now, hosts)
-    agents = [_card(ctx, agent, start) for agent in members]
-    agents.sort(key=lambda a: (_ATTENTION[a["status"]], a["name"]))
-    job_rows = [row for agent in members for row in ctx.jobs_by_agent.get(agent.id, [])]
-    return {"host": host, "now": now, "timezone": cfg.timezone, "range": key, "start": start, "end": now,
-            "agents": agents, "job_rows": job_rows}

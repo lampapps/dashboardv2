@@ -2,7 +2,7 @@ import {
   el, setText, setHidden, readStore, writeStore, reconcile, getJson, poll, bindSlashFocus,
   initThemeToggle, refreshRelative, fmtClock,
 } from "./ui.js";
-import { anchorId, groupBy, groupKey, hostHref } from "./shared.js";
+import { anchorId, groupBy, groupKey } from "./shared.js";
 import { createCard, updateCard } from "./agent-card.js";
 
 const $ = (id) => document.getElementById(id);
@@ -12,7 +12,7 @@ const RANGES = ["24h", "7d", "30d", "90d"];
 const state = {
   range: RANGES.includes(readStore("agentRange")) ? readStore("agentRange") : "7d",
   group: readStore("agentGroup") === "none" ? "none" : "host",
-  filter: "",
+  filter: new URLSearchParams(location.search).get("host") || "",
   problemsOnly: readStore("agentProblems") === "1",
   data: null,
   etag: null,
@@ -28,14 +28,12 @@ const rangeIsIntraday = () => state.range === "24h";
 // ---------------------------------------------------------------- render and fetch
 
 function cardContext(data) {
-  const hostCounts = new Map();
-  data.agents.forEach((a) => hostCounts.set(a.host, (hostCounts.get(a.host) || 0) + 1));
-  return { data, tz: state.tz, now: nowEstimate, intraday: rangeIsIntraday(), hostCounts };
+  return { data, tz: state.tz, now: nowEstimate, intraday: rangeIsIntraday() };
 }
 
 function createGroupHead() {
   const head = el("div", "group-head");
-  const name = el("a", "group-name");
+  const name = el("span", "group-name");
   const summary = el("span", "sub");
   head.append(name, summary);
   head._refs = { name, summary };
@@ -44,7 +42,6 @@ function createGroupHead() {
 
 function updateGroupHead(head, group) {
   setText(head._refs.name, group.label);
-  head._refs.name.href = hostHref(group.label);
   head.id = anchorId(group.label);
   const bits = [`${group.count} agent${group.count === 1 ? "" : "s"}`];
   if (group.down) bits.push(`${group.down} down`);
@@ -143,6 +140,7 @@ function markRange() {
 }
 
 initThemeToggle($("theme-toggle"));
+$("agent-search").value = state.filter;
 markRange();
 $("agent-group").value = state.group;
 $("agent-search").addEventListener("input", (event) => {

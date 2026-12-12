@@ -107,22 +107,6 @@ class TestPayloads:
         body = client.get(f"/api/ui/agents/{config.find_agent('nas-snap').id}").get_json()
         assert body["host"] == "NAS1" and {r["host"] for r in body["job_rows"]} == {"NAS1"}
 
-    def test_host_detail_has_every_agent_and_job_on_the_host(self, client, fleet):
-        body = client.get("/api/ui/hosts/P3Tiny?range=7d").get_json()
-        assert body["host"] == "P3Tiny"
-        assert sorted(a["name"] for a in body["agents"]) == ["p3-dns", "p3-snap"]
-        assert sorted(r["job_name"] for r in body["job_rows"]) == ["Home-jim", "pihole"]
-        assert {r["host"] for r in body["job_rows"]} == {"P3Tiny"}
-
-    def test_an_unknown_host_is_a_404(self, client, fleet):
-        assert client.get("/api/ui/hosts/nowhere").status_code == 404
-        assert client.get("/hosts/nowhere").status_code == 404
-
-    def test_host_page_renders_for_a_known_host(self, client, fleet):
-        page = client.get("/hosts/P3Tiny")
-        assert page.status_code == 200 and 'data-host="P3Tiny"' in page.get_data(as_text=True)
-        assert client.get("/hosts/loner").status_code == 200  # a host defaulting to the agent name
-
     def test_job_rows_carry_the_reported_type(self, client, fleet):
         keys = fleet
         client.post("/api/v2/jobs", json={"jobs": [{"job_id": "id-Home-jim", "job_name": "Home-jim",

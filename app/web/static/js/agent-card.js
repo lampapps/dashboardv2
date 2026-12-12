@@ -106,19 +106,15 @@ function updateJobItem(li, job, agentId, ctx) {
   }
 }
 
-// `ctx`: {data, tz, now() -> epoch seconds, intraday, hostCounts: Map host -> agents on it}
+// `ctx`: {data, tz, now() -> epoch seconds, intraday}
 export function updateCard(card, agent, ctx) {
   const r = card._refs;
   const data = ctx.data;
-  // With several agents on one host the agent name tells the cards apart; otherwise the host is the better title.
-  const sharedHost = (ctx.hostCounts.get(agent.host) || 0) > 1;
-  const title = sharedHost ? agent.name : agent.host;
-  setText(r.nameLink, title);
+  setText(r.nameLink, agent.name);
   if (r.nameLink.getAttribute("href") !== agentHref(agent.id)) r.nameLink.href = agentHref(agent.id);
-  setTitle(r.nameLink, sharedHost ? "" : `Agent ${agent.name}`);
   setText(r.pill, STATUS_LABEL[agent.status]);
   setClass(r.pill, "pill pill-" + agent.status);
-  const meta = [sharedHost || agent.name === agent.host ? null : "agent " + agent.name, agent.agent_type, agent.version ? "v" + agent.version : null];
+  const meta = [agent.agent_type, agent.version ? "v" + agent.version : null];
   if (agent.since && agent.status !== "up") meta.push(`${STATUS_LABEL[agent.status].toLowerCase()} since ${fmtShort(agent.since, ctx.tz)}`);
   const update = updateText(agent.update);
   setText(r.metaText, meta.filter(Boolean).join(" · "));

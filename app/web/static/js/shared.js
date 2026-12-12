@@ -24,7 +24,8 @@ export const updateText = (update) => (update && update.available ? `update ${up
 
 export const groupKey = (item) => "\u0001group\u0000" + item.label;
 
-export const hostHref = (host) => `/hosts/${encodeURIComponent(host)}`;
+// The Agents page filtered to one host.
+export const hostHref = (host) => `/agents?host=${encodeURIComponent(host)}`;
 
 // Job types as agents report them ("restic", "rsync"); empty when the agent does not say.
 export const NO_TYPE_LABEL = "Unknown type";

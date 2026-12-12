@@ -218,7 +218,7 @@ test("group headers get keys that cannot collide with job rows", () => {
 });
 
 test("hostHref encodes the host name", () => {
-  assert.equal(hostHref("P3 Tiny/1"), "/hosts/P3%20Tiny%2F1");
+  assert.equal(hostHref("P3 Tiny/1"), "/agents?host=P3%20Tiny%2F1");
 });
 
 test("typeSummary lists job types by count, then name", () => {

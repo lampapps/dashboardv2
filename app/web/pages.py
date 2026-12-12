@@ -1,16 +1,13 @@
 """HTML pages. They are shells; data arrives from the /api/ui endpoints."""
 
 import re
-from contextlib import closing
 
 from flask import Blueprint, abort, current_app, render_template
 
-from .. import db, settings
-from ..agents import resolve_hosts
+from .. import settings
 from ..config import AGENT_ID_PATTERN
 
 bp = Blueprint("pages", __name__)
-MAX_HOST_LENGTH = 200
 _AGENT_ID = re.compile(AGENT_ID_PATTERN)
 
 
@@ -23,18 +20,6 @@ def overview():
 @bp.get("/agents")
 def agents():
     return render_template("agents.html", version=settings.VERSION, page="agents")
-
-
-@bp.get("/hosts/<host>")
-def host_page(host: str):
-    if len(host) > MAX_HOST_LENGTH:
-        abort(404)
-    agents_ = current_app.extensions["jabs_agents"].agents()
-    with closing(db.connect()) as conn:
-        known = set(resolve_hosts(conn, agents_).values())
-    if host not in known:
-        abort(404)
-    return render_template("host.html", version=settings.VERSION, page="agents", host=host)
 
 
 def _find(agent_id: str):
