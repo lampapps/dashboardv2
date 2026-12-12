@@ -227,10 +227,11 @@ class TestHttp:
         assert nas["config"] == {"enabled": True, "host": "", "grace_minutes": 30, "notes": "the NAS",
                                  "allowed_ip": None, "offline_alerts": True}
         assert nas["host"] == "nas1"  # no host configured: shown under the agent name
-        assert nas["jobs"] == {"total": 1, "failing": 0}
+        assert (nas["jobs"]["total"], nas["jobs"]["failing"], nas["jobs"]["types"]) == (1, 0, {})
+        assert [j["job_name"] for j in nas["jobs"]["list"]] == ["nightly"]
         assert nas["last_run"]["job_name"] == "nightly"
         assert nas["id"] == config.find_agent("nas1").id
-        assert nas["jobs_config"] == [{"job_key": "job-1", "job_name": "nightly",
+        assert nas["jobs_config"] == [{"job_key": "job-1", "job_name": "nightly", "job_type": "",
                                        "schedules": [{"cron": "30 2 * * *", "enabled": True}],
                                        "targets": [{"target_id": "T", "label": "T", "source": "/a", "destination": "/b"}]}]
         assert nas["spans"] == []  # contact at "now" has no duration yet

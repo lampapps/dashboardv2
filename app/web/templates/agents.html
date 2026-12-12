@@ -8,6 +8,8 @@
     <div class="sub" id="agents-summary"></div>
   </div>
   <div class="filters">
+  <input id="agent-search" class="input" type="search" placeholder="Filter agents, hosts, jobs (press /)" aria-label="Filter agents" autocomplete="off">
+  <label class="check"><input id="agent-problems" type="checkbox"> Problems only</label>
   <label class="sub">Group by
     <select id="agent-group" class="input" aria-label="Group agents by">
       <option value="host">Host</option>
@@ -30,7 +32,10 @@
   <span><i class="swatch seg-disabled"></i> disabled</span>
 </div>
 
+<nav class="host-nav sub" id="host-nav" aria-label="Hosts" hidden></nav>
+
 <div class="agent-grid" id="agent-grid"></div>
+<p class="sub empty" id="agents-nomatch" hidden>No agents match the filter.</p>
 <p class="sub empty" id="agents-empty" hidden>
   No agents are registered. Add one with <code>python -m app agent add NAME</code>.
 </p>

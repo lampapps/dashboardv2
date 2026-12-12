@@ -27,9 +27,9 @@ class _Context:
             self.jobs_by_agent.setdefault(row["agent_id"], []).append(row)
         self._config: dict = {}
         by_pk: dict = {}
-        for row in conn.execute("SELECT id, agent_id, job_key, name FROM jobs "
+        for row in conn.execute("SELECT id, agent_id, job_key, name, job_type FROM jobs "
                                 "WHERE active = 1 AND reported_at IS NOT NULL"):
-            by_pk[row["id"]] = {"job_key": row["job_key"], "job_name": row["name"], "schedules": [], "targets": []}
+            by_pk[row["id"]] = {"job_key": row["job_key"], "job_name": row["name"], "job_type": row["job_type"], "schedules": [], "targets": []}
             self._config.setdefault(row["agent_id"], []).append(by_pk[row["id"]])
         for row in conn.execute("SELECT job_id, cron, enabled FROM job_schedules ORDER BY cron"):
             if row["job_id"] in by_pk:
@@ -46,6 +46,23 @@ class _Context:
         return sorted(self._config.get(agent_id, []), key=lambda j: (j["job_name"].casefold(), j["job_key"]))
 
 
+def _job_list(configured: list, rollups: list) -> list:
+    """The compact job list on an agent's card: the jobs it reported, plus any with runs but no report."""
+    latest = {j["job_key"]: j for j in rollups}
+    items, seen = [], set()
+    for job in configured:
+        run = latest.get(job["job_key"])
+        items.append({"job_key": job["job_key"], "job_name": job["job_name"], "job_type": job["job_type"],
+                      "last_status": run["last_status"] if run else None,
+                      "last_started_at": run["last_started_at"] if run else None,
+                      "next_event_at": run["next_event_at"] if run else None})
+        seen.add(job["job_key"])
+    items.extend({"job_key": j["job_key"], "job_name": j["job_name"], "job_type": j["job_type"],
+                  "last_status": j["last_status"], "last_started_at": j["last_started_at"],
+                  "next_event_at": j["next_event_at"]} for j in rollups if j["job_key"] not in seen)
+    return items
+
+
 def _card(ctx: _Context, agent: AgentConfig, start: float) -> dict:
     state = ctx.states.get(agent.id)
     stored = state["status"] if state else None
@@ -54,6 +71,11 @@ def _card(ctx: _Context, agent: AgentConfig, start: float) -> dict:
     current = effective_status(agent, stored, heartbeat, ctx.now, ctx.gap)
     spans = timeline(ctx.conn, agent.id, start, ctx.now, pending)
     agent_jobs = ctx.jobs_by_agent.get(agent.id, [])
+    job_list = _job_list(ctx.jobs_config(agent.id), agent_jobs)
+    types: dict = {}
+    for job in job_list:
+        if job["job_type"]:
+            types[job["job_type"]] = types.get(job["job_type"], 0) + 1
     latest = max(agent_jobs, key=lambda j: j["last_started_at"], default=None)
     return {
         "id": agent.id,
@@ -75,6 +97,8 @@ def _card(ctx: _Context, agent: AgentConfig, start: float) -> dict:
         "spans": spans,
         "jobs": {
             "total": len(agent_jobs),
+            "types": types,
+            "list": job_list,
             "failing": sum(1 for j in agent_jobs if activity.bucket(j["last_status"]) == "failed"),
         },
         "last_run": None if latest is None else {
@@ -123,3 +147,20 @@ def detail(conn: sqlite3.Connection, cfg: Config, agent: AgentConfig, now: float
         "totals": {**_totals(conn, agent.id, now - raw_days * 86400), "days": raw_days},
         "job_rows": ctx.jobs_by_agent.get(agent.id, []),
     }
+
+
+def host_detail(conn: sqlite3.Connection, cfg: Config, configured: list, host: str, now: float,
+                range_key: str) -> Optional[dict]:
+    """Every agent and job on one host, or None when no agent resolves to that host."""
+    hosts = resolve_hosts(conn, configured)
+    members = [agent for agent in configured if hosts[agent.id] == host]
+    if not members:
+        return None
+    key, span = storage.range_seconds(range_key)
+    start = now - span
+    ctx = _Context(conn, cfg, now, hosts)
+    agents = [_card(ctx, agent, start) for agent in members]
+    agents.sort(key=lambda a: (_ATTENTION[a["status"]], a["name"]))
+    job_rows = [row for agent in members for row in ctx.jobs_by_agent.get(agent.id, [])]
+    return {"host": host, "now": now, "timezone": cfg.timezone, "range": key, "start": start, "end": now,
+            "agents": agents, "job_rows": job_rows}

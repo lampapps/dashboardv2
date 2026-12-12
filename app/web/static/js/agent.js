@@ -1,8 +1,8 @@
 import {
-  el, setText, setClass, setTitle, readStore, writeStore, getJson, poll, refreshRelative, initThemeToggle,
+  el, setText, setClass, setTitle, readStore, writeStore, getJson, poll, refreshRelative, initThemeToggle, bindSlashFocus,
   fmtClock, fmtDateTime, fmtDuration, fmtShort, fmtTick, fmtPercent, fmtBytes,
 } from "./ui.js";
-import { AGENT_STATUS_LABEL, HOST_SOURCE_LABEL, syncTimeline, updateText } from "./shared.js";
+import { AGENT_STATUS_LABEL, HOST_SOURCE_LABEL, setHostCrumb, syncTimeline, updateText } from "./shared.js";
 import { createActivityChart } from "./activity-chart.js";
 import { createJobsTable } from "./jobs-table.js";
 
@@ -34,6 +34,7 @@ function setCard(id, value, note, tone) {
 }
 
 function render(data) {
+  setHostCrumb(data.host);
   setText($("a-pill"), AGENT_STATUS_LABEL[data.status]);
   setClass($("a-pill"), "pill pill-" + data.status);
   const meta = [`host ${data.host}`, data.agent_type, data.version ? "v" + data.version : null, updateText(data.update)];
@@ -121,5 +122,6 @@ document.querySelectorAll("#agent-ranges button").forEach((b) => {
   });
 });
 $("job-search").addEventListener("input", (event) => jobsTable.setFilter(event.target.value));
+bindSlashFocus($("job-search"));
 poll(() => refresh(false), POLL_MS);
 setInterval(() => { if (!document.hidden) refreshRelative(document, nowEstimate()); }, 15000);

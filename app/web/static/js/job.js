@@ -3,7 +3,7 @@ import {
   refreshRelative, cssVar, initThemeToggle, fmtClock, fmtDateTime, fmtShort, fmtDuration, fmtBytes, fmtPercent,
   niceByteTicks, singlePointRange, tickValues,
 } from "./ui.js";
-import { agentLabel, bucketOf } from "./shared.js";
+import { bucketOf, setHostCrumb } from "./shared.js";
 
 const $ = (id) => document.getElementById(id);
 const POLL_MS = 5000;
@@ -162,7 +162,9 @@ function renderSummary(data) {
 
   setText($("j-pill"), rollup.last_status);
   setClass($("j-pill"), "pill pill-" + bucketOf(rollup.last_status));
-  const where = [`host ${data.host}`];
+  const where = [];
+  if (rollup.job_type) where.push(rollup.job_type);
+  where.push(`host ${data.host}`);
   if (data.host !== data.agent) where.push(`agent ${data.agent}`);
   const crons = (data.schedules || []).filter((s) => s.enabled).map((s) => s.cron);
   where.push(crons.length ? `schedule ${crons.join(", ")}` : "no schedule reported");
@@ -170,8 +172,9 @@ function renderSummary(data) {
   jobLabel = data.job_name || "(unnamed)";
   setText($("j-name"), jobLabel);
   setText($("crumb-job"), jobLabel);
-  setText($("crumb-agent"), agentLabel(data.host, data.agent));
-  document.title = `${jobLabel} - ${agentLabel(data.host, data.agent)} - JABS`;
+  setText($("crumb-agent"), data.agent);
+  setHostCrumb(data.host);
+  document.title = `${jobLabel} - ${data.host} - JABS`;
 
   setCard("runs", String(total), `${counts.failed} failed`);
   setCard("rate", judged ? fmtPercent(succeeded / judged) : "–", null);

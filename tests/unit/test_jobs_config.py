@@ -188,8 +188,29 @@ class TestAgentCard:
     def test_jobs_merge_the_schedule_with_what_they_copy(self, conn):
         self.report(conn, [one_job("id-a", "jim-home", schedules=[{"cron": "0 0 * * *", "enabled": True}])])
         assert self.card(conn)["jobs_config"] == [{
-            "job_key": "id-a", "job_name": "jim-home", "schedules": [{"cron": "0 0 * * *", "enabled": True}],
+            "job_key": "id-a", "job_name": "jim-home", "job_type": "", "schedules": [{"cron": "0 0 * * *", "enabled": True}],
             "targets": [{"target_id": "id-a", "label": "jim-home", "source": "/home/jim", "destination": "s3:bucket/jim"}]}]
+
+    def test_a_job_type_is_stored_shown_and_counted(self, conn):
+        self.report(conn, [{"job_id": "1", "job_name": "a", "job_type": " restic "},
+                           {"job_id": "2", "job_name": "b", "job_type": "rsync"},
+                           {"job_id": "3", "job_name": "c", "job_type": "rsync"}, {"job_id": "4", "job_name": "d"}])
+        card = self.card(conn)
+        assert {j["job_name"]: j["job_type"] for j in card["jobs_config"]} == {"a": "restic", "b": "rsync", "c": "rsync", "d": ""}
+        assert card["jobs"]["types"] == {"restic": 1, "rsync": 2}
+        assert [(j["job_name"], j["job_type"], j["last_status"]) for j in card["jobs"]["list"]] == [
+            ("a", "restic", None), ("b", "rsync", None), ("c", "rsync", None), ("d", "", None)]
+
+    def test_a_later_report_changes_or_clears_the_type(self, conn):
+        self.report(conn, [{"job_id": "1", "job_type": "restic"}])
+        self.report(conn, [{"job_id": "1", "job_type": "rsync"}])
+        assert self.card(conn)["jobs"]["types"] == {"rsync": 1}
+        self.report(conn, [{"job_id": "1"}])
+        assert self.card(conn)["jobs"]["types"] == {}
+
+    def test_an_over_long_job_type_is_cut(self, conn):
+        self.report(conn, [{"job_id": "1", "job_type": "x" * 200}])
+        assert self.card(conn)["jobs_config"][0]["job_type"] == "x" * 50
 
     def test_jobs_sort_by_name_ignoring_case_and_targets_by_label(self, conn):
         self.report(conn, [

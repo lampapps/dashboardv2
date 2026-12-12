@@ -132,11 +132,14 @@ def job_rollups(conn: sqlite3.Connection, tz: ZoneInfo, now: float, hosts: Optio
                             "JOIN jobs j ON j.id = s.job_id WHERE s.enabled = 1 ORDER BY s.cron"):
         schedules.setdefault((row["agent_id"], row["job_key"]), []).append(row["cron"])
     names = {row["id"]: row["name"] for row in conn.execute("SELECT id, name FROM agents")}
+    types = {(row["agent_id"], row["job_key"]): row["job_type"]
+             for row in conn.execute("SELECT agent_id, job_key, job_type FROM jobs")}
     rows = []
     for (agent_id, job_key), entry in jobs.items():
         next_at, drifted = next_event(schedules.get((agent_id, job_key)), entry["last_started_at"], tz, now)
         rows.append({"agent_id": agent_id, "agent": names.get(agent_id, agent_id),
-                     "host": (hosts or {}).get(agent_id) or names.get(agent_id, agent_id), "job_key": job_key, **entry,
+                     "host": (hosts or {}).get(agent_id) or names.get(agent_id, agent_id), "job_key": job_key,
+                     "job_type": types.get((agent_id, job_key), ""), **entry,
                      "next_event_at": next_at, "schedule_drifted": drifted})
     rows.sort(key=lambda r: r["last_started_at"], reverse=True)
     return rows

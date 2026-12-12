@@ -41,6 +41,7 @@ SCHEMA: list[str] = [
         agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
         job_key TEXT NOT NULL,
         name TEXT NOT NULL,
+        job_type TEXT NOT NULL DEFAULT '',
         active INTEGER NOT NULL DEFAULT 1,
         reported_at REAL,
         updated_at REAL NOT NULL,

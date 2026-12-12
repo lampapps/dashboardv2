@@ -6,7 +6,7 @@ import {
   niceByteTicks, tickValues, reconcile, singlePointRange, jobConfigRows,
 } from "../../app/web/static/js/ui.js";
 import {
-  bucketOf, agentHref, jobHref, agentLabel, groupByHost, groupKey, updateText,
+  bucketOf, agentHref, jobHref, groupBy, groupKey, updateText, hostHref, typeSummary, anchorId,
 } from "../../app/web/static/js/shared.js";
 import { totalsText, sortJobs } from "../../app/web/static/js/jobs-table.js";
 
@@ -197,24 +197,40 @@ test("reconcile creates, reuses, reorders and removes by key", () => {
   assert.equal(parent.nodes[1], first);
 });
 
-test("agentLabel shows host and agent, or one name when they match", () => {
-  assert.equal(agentLabel("P3Tiny", "snapshot"), "P3Tiny / snapshot");
-  assert.equal(agentLabel("snapshot", "snapshot"), "snapshot");
-});
-
-test("groupByHost puts a header before each host's rows, hosts alphabetical, row order kept", () => {
+test("groupBy puts a header before each group's rows, groups alphabetical, row order kept", () => {
   const rows = [
     { host: "P3Tiny", job: "b", bad: 1 }, { host: "NAS1", job: "a", bad: 0 }, { host: "P3Tiny", job: "a", bad: 0 },
   ];
-  const items = groupByHost(rows, (members) => ({ bad: members.reduce((n, r) => n + r.bad, 0) }));
-  assert.deepEqual(items.map((i) => (i.group ? `# ${i.host} ${i.count} ${i.bad}` : `${i.host}/${i.job}`)),
+  const items = groupBy(rows, "host", (members) => ({ bad: members.reduce((n, r) => n + r.bad, 0) }));
+  assert.deepEqual(items.map((i) => (i.group ? `# ${i.label} ${i.count} ${i.bad}` : `${i.host}/${i.job}`)),
     ["# NAS1 1 0", "NAS1/a", "# P3Tiny 2 1", "P3Tiny/b", "P3Tiny/a"]);
-  assert.deepEqual(groupByHost([]), []);
+  assert.deepEqual(groupBy([], "host"), []);
+});
+
+test("groupBy puts rows without a value last", () => {
+  const items = groupBy([{ job_type: "" }, { job_type: "rsync" }, { job_type: "restic" }], "job_type");
+  assert.deepEqual(items.filter((i) => i.group).map((i) => i.label), ["restic", "rsync", ""]);
 });
 
 test("group headers get keys that cannot collide with job rows", () => {
-  assert.notEqual(groupKey({ host: "a" }), "a\u0000job");
-  assert.notEqual(groupKey({ host: "a" }), groupKey({ host: "b" }));
+  assert.notEqual(groupKey({ label: "a" }), "a\u0000job");
+  assert.notEqual(groupKey({ label: "a" }), groupKey({ label: "b" }));
+});
+
+test("hostHref encodes the host name", () => {
+  assert.equal(hostHref("P3 Tiny/1"), "/hosts/P3%20Tiny%2F1");
+});
+
+test("typeSummary lists job types by count, then name", () => {
+  assert.equal(typeSummary({ rsync: 2, restic: 4 }), "4 restic · 2 rsync");
+  assert.equal(typeSummary({ rsync: 1, restic: 1 }), "1 restic · 1 rsync");
+  assert.equal(typeSummary({}), "");
+  assert.equal(typeSummary(undefined), "");
+});
+
+test("anchorId makes an id-safe anchor from a host name", () => {
+  assert.equal(anchorId("P3 Tiny"), "host-p3-tiny");
+  assert.equal(anchorId("###"), "host-x");
 });
 
 test("singlePointRange gives a lone run a window and leaves real spans to the chart", () => {
@@ -233,13 +249,14 @@ test("updateText names the newest release only when the agent is behind", () => 
   assert.equal(updateText(undefined), null);
 });
 
-test("sortJobs orders by the column and breaks ties by agent, host, then job in either direction", () => {
+test("sortJobs orders by the column and breaks ties by host, then job, then agent in either direction", () => {
   const row = (agent, host, job_name, last_started_at) => ({ agent, host, job_name, last_started_at });
   const rows = [row("b", "h1", "x", 5), row("a", "h2", "y", 5), row("a", "h2", "x", 5), row("a", "h1", "z", 9)];
   const names = (list) => list.map((r) => `${r.agent}/${r.host}/${r.job_name}`);
-  assert.deepEqual(names(sortJobs([...rows], "last", "desc")), ["a/h1/z", "a/h2/x", "a/h2/y", "b/h1/x"]);
-  assert.deepEqual(names(sortJobs([...rows], "last", "asc")), ["a/h2/x", "a/h2/y", "b/h1/x", "a/h1/z"]);
-  assert.deepEqual(names(sortJobs([...rows], "agent", "asc")), ["a/h1/z", "a/h2/x", "a/h2/y", "b/h1/x"]);
-  assert.deepEqual(names(sortJobs([...rows], "agent", "desc")), ["b/h1/x", "a/h2/y", "a/h2/x", "a/h1/z"]);
+  assert.deepEqual(names(sortJobs([...rows], "last", "desc")), ["a/h1/z", "b/h1/x", "a/h2/x", "a/h2/y"]);
+  assert.deepEqual(names(sortJobs([...rows], "last", "asc")), ["b/h1/x", "a/h2/x", "a/h2/y", "a/h1/z"]);
+  assert.deepEqual(names(sortJobs([...rows], "host", "asc")), ["b/h1/x", "a/h1/z", "a/h2/x", "a/h2/y"]);
+  assert.deepEqual(names(sortJobs([...rows], "host", "desc")), ["a/h2/y", "a/h2/x", "a/h1/z", "b/h1/x"]);
+  assert.deepEqual(names(sortJobs([...rows], "job", "asc")), ["b/h1/x", "a/h2/x", "a/h2/y", "a/h1/z"]);
   assert.deepEqual(names(sortJobs([...rows], "unknown", "desc")), names(sortJobs([...rows], "last", "desc")));
 });

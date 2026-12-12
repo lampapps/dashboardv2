@@ -20,7 +20,7 @@ _STRING_LIMITS = {
     "version": 100, "agent_type": 100, "event_type": 50, "status": 50,
     "message": 2000, "stage": 200, "error_message": 2000,
     "run_id": 200, "job_run_id": 200, "job_id": 200, "target_id": 200, "target_label": 500,
-    "job_name": 200, "backup_type": 50, "external_id": 500,
+    "job_name": 200, "job_type": 50, "backup_type": 50, "external_id": 500,
     "source": 1000, "destination": 1000, "current_item": 1000, "cron": 100,
 }
 _KEYS = ("job_id", "target_id", "run_id")   # required on an event: an empty one is a validation error, not a blank
@@ -90,14 +90,15 @@ class JobConfig(BaseModel):
 
     job_id: str = Field(min_length=1)
     job_name: str = ""
+    job_type: str = ""
     targets: list[JobTarget] = Field(default_factory=list, max_length=MAX_TARGETS_PER_JOB)
     schedules: list[JobSchedule] = Field(default_factory=list, max_length=MAX_SCHEDULES_PER_JOB)
 
-    @field_validator("job_id", "job_name", mode="before")
+    @field_validator("job_id", "job_name", "job_type", mode="before")
     @classmethod
     def _clean_text(cls, value: Any, info) -> Any:
         cleaned = _clean(value, _STRING_LIMITS[info.field_name])
-        return "" if cleaned is None and info.field_name == "job_name" else cleaned
+        return "" if cleaned is None and info.field_name != "job_id" else cleaned
 
 
 class _Reporter(BaseModel):
@@ -165,7 +166,7 @@ class EventPayload(_Reporter):
     def _clean_key(cls, value: Any, info) -> Any:
         return _clean(value, _STRING_LIMITS[info.field_name])
 
-    @field_validator(*(k for k in _STRING_LIMITS if k not in _KEYS and k != "cron"), mode="after")
+    @field_validator(*(k for k in _STRING_LIMITS if k not in _KEYS and k not in ("cron", "job_type")), mode="after")
     @classmethod
     def _clean_text(cls, value: Optional[str], info) -> Optional[str]:
         if value is None:
@@ -228,19 +229,22 @@ def touch_agent(conn: sqlite3.Connection, agent, now: float, hostname: Optional[
 
 
 def _job(conn: sqlite3.Connection, agent_id: str, job_key: str, name: Optional[str], now: float,
-         reported: bool = False) -> int:
+         reported: bool = False, job_type: Optional[str] = None) -> int:
     """The row of an agent's job, created when first seen and renamed when the agent's label changes."""
     row = conn.execute("SELECT id, name FROM jobs WHERE agent_id = ? AND job_key = ?", (agent_id, job_key)).fetchone()
     if row is None:
         if conn.execute("SELECT COUNT(*) FROM jobs WHERE agent_id = ?", (agent_id,)).fetchone()[0] >= MAX_STORED_JOBS:
             raise LimitExceeded(f"this agent already has {MAX_STORED_JOBS} jobs; no more can be created")
         return conn.execute(
-            "INSERT INTO jobs (agent_id, job_key, name, active, reported_at, updated_at) VALUES (?, ?, ?, 1, ?, ?)",
-            (agent_id, job_key, name or job_key, now if reported else None, now)).lastrowid
+            "INSERT INTO jobs (agent_id, job_key, name, job_type, active, reported_at, updated_at) "
+            "VALUES (?, ?, ?, ?, 1, ?, ?)",
+            (agent_id, job_key, name or job_key, job_type or "", now if reported else None, now)).lastrowid
     if name and name != row["name"]:
         conn.execute("UPDATE jobs SET name = ?, updated_at = ? WHERE id = ?", (name, now, row["id"]))
     if reported:
         conn.execute("UPDATE jobs SET active = 1, reported_at = ? WHERE id = ?", (now, row["id"]))
+        if job_type is not None:
+            conn.execute("UPDATE jobs SET job_type = ? WHERE id = ?", (job_type, row["id"]))
     return row["id"]
 
 
@@ -360,7 +364,7 @@ def record_jobs(conn: sqlite3.Connection, agent, p: JobsPayload, now: float) -> 
         touch_agent(conn, agent, now, p.hostname)
         keys = []
         for job in p.jobs:
-            job_pk = _job(conn, agent.id, job.job_id, job.job_name, now, reported=True)
+            job_pk = _job(conn, agent.id, job.job_id, job.job_name, now, reported=True, job_type=job.job_type)
             keys.append(job.job_id)
             conn.execute("DELETE FROM job_schedules WHERE job_id = ?", (job_pk,))
             conn.executemany("INSERT OR REPLACE INTO job_schedules (job_id, cron, enabled) VALUES (?, ?, ?)",

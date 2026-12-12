@@ -230,7 +230,7 @@ X-API-Key: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 
 ### 4. `POST /api/v2/jobs`
 
-Reports the jobs the agent has configured, with what each one reads and writes. The Agents page lists them in an agent's Configuration section, with each job's schedules and whether each is enabled, and the Jobs table uses the enabled schedules to show the next expected run. Send it whenever the agent starts a scheduler check: each report **replaces** the agent's previous one. It also counts as contact for the agent.
+Reports the jobs the agent has configured, with what each one reads and writes. The Agents page lists them in an agent's Configuration section, with each job's type, schedules and whether each is enabled, and the Jobs table uses the enabled schedules to show the next expected run. Send it whenever the agent starts a scheduler check: each report **replaces** the agent's previous one. It also counts as contact for the agent.
 
 A job or target missing from a report is marked inactive, not deleted: its run history stays (and an administrator can see it with `python -m app orphans` and delete it with `runs delete`). A job that returns in a later report is active again.
 
@@ -247,6 +247,7 @@ Each job:
 | --- | --- | --- | --- |
 | `job_id` | string | **yes** | The job's stable id (same as on its events). |
 | `job_name` | string | no | Display name; up to 200 characters. |
+| `job_type` | string | no | What kind of job it is, for example `restic` or `rsync`; up to 50 characters. The Overview, Agents and host pages show it as a badge and filter on it. Empty or missing means unknown. |
 | `targets` | array | no | Up to 200 targets. A job that copies one thing has one target; a sync job has one per source/destination pair. |
 | `schedules` | array | no | Up to 20 schedules the job has, **including disabled ones**, each `{"cron": "0 2 * * *", "enabled": true}` (`enabled` defaults to false). An empty list means the job has no schedules. |
 
@@ -269,7 +270,7 @@ X-API-Key: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 {
   "hostname": "backup-host",
   "jobs": [
-    {"job_id": "b1c4...uuid", "job_name": "jim-home", "schedules": [{"cron": "0 0 * * *", "enabled": true}],
+    {"job_id": "b1c4...uuid", "job_name": "jim-home", "job_type": "restic", "schedules": [{"cron": "0 0 * * *", "enabled": true}],
      "targets": [{"target_id": "b1c4...uuid", "target_label": "jim-home", "source": "/home/jim",
                   "destination": "s3:s3.amazonaws.com/bucket/jim"}]},
     {"job_id": "7d20...uuid", "job_name": "UNAS-KPF", "targets": [

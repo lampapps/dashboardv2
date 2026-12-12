@@ -98,6 +98,19 @@ def agent_data(agent_id: str):
             conn, cfg, agent, now, range_key))
 
 
+@bp.get("/hosts/<host>")
+def host_data(host: str):
+    """Every agent and job on one host."""
+    if len(host) > MAX_PARAM_LENGTH:
+        return _error("Unknown host", 404)
+    cfg = current_app.config["JABS_CONFIG"]
+    range_key, _ = storage.range_seconds(request.args.get("range"))
+    now = time.time()
+    with closing(db.connect()) as conn:
+        return _respond(conn, now, f"host {host} {range_key}", lambda: agents_report.host_detail(
+            conn, cfg, current_app.extensions["jabs_agents"].agents(), host, now, range_key), "Unknown host")
+
+
 @bp.get("/storage")
 def storage_data():
     """Current usage and history of the configured drives and S3 buckets, for the Overview's charts."""

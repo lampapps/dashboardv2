@@ -3,25 +3,25 @@ import {
   el, setText, setClass, setStyle, setTitle, setHidden, setData, readStore, writeStore, reconcile,
   fmtDateTime, fmtShort, fmtDuration,
 } from "./ui.js";
-import { bucketOf, agentHref, jobHref, groupByHost, groupKey } from "./shared.js";
+import { bucketOf, hostHref, jobHref, groupBy, groupKey, setTypeBadge, typeOf, NO_TYPE_LABEL } from "./shared.js";
 
 // Lower rank sorts first when ordering by status, so problems rise to the top.
 const ATTENTION_RANK = { failed: 0, running: 1, stopped: 2, other: 3, purged: 4, success: 5 };
 
 const SORTERS = {
-  agent: (a, b) => a.agent.localeCompare(b.agent) || a.host.localeCompare(b.host) || a.job_name.localeCompare(b.job_name),
-  job: (a, b) => a.job_name.localeCompare(b.job_name) || a.agent.localeCompare(b.agent) || a.host.localeCompare(b.host),
+  host: (a, b) => a.host.localeCompare(b.host) || a.job_name.localeCompare(b.job_name) || a.agent.localeCompare(b.agent),
+  job: (a, b) => a.job_name.localeCompare(b.job_name) || a.host.localeCompare(b.host) || a.agent.localeCompare(b.agent),
   last: (a, b) => a.last_started_at - b.last_started_at,
   next: (a, b) => (a.next_event_at ?? Infinity) - (b.next_event_at ?? Infinity),
   status: (a, b) => ATTENTION_RANK[bucketOf(a.last_status)] - ATTENTION_RANK[bucketOf(b.last_status)]
     || b.last_started_at - a.last_started_at,
 };
 
-// Orders rows by the chosen column; ties always fall back to agent, then host, then job, whatever the direction.
+// Orders rows by the chosen column; ties always fall back to host, then job, then agent, whatever the direction.
 export function sortJobs(rows, key, dir) {
   const compare = SORTERS[key] || SORTERS.last;
   const sign = dir === "asc" ? 1 : -1;
-  return rows.sort((a, b) => sign * compare(a, b) || SORTERS.agent(a, b));
+  return rows.sort((a, b) => sign * compare(a, b) || SORTERS.host(a, b));
 }
 
 export function totalsText(counts) {
@@ -39,13 +39,13 @@ export function totalsText(counts) {
 
 function createRow() {
   const tr = el("tr");
-  const agent = el("td", "col-agent");
-  const agentLink = el("a", "agent-name block-link");
-  const agentHost = el("div", "sub");
-  agent.append(agentLink, agentHost);
+  const host = el("td", "col-host");
+  const hostLink = el("a", "host-name block-link");
+  host.append(hostLink);
   const job = el("td", "col-job");
   const jobLink = el("a", "job-name");
-  job.append(jobLink);
+  const typeBadge = el("span", "badge");
+  job.append(jobLink, " ", typeBadge);
 
   const last = el("td");
   const lastTop = el("div");
@@ -69,38 +69,49 @@ function createRow() {
   const pips = el("div", "pips");
   recent.append(pips);
 
-  const totals = el("td", "tnum");
-  tr.append(agent, job, last, next, recent, totals);
-  tr._refs = { agentLink, agentHost, jobLink, pill, when, lastDetail, lastError, progress, bar, nextTime, nextRel, pips, totals, pipSig: "" };
+  tr.append(host, job, last, next, recent);
+  tr._refs = { hostLink, jobLink, typeBadge, pill, when, lastDetail, lastError, progress, bar, nextTime, nextRel, pips, pipSig: "" };
   return tr;
 }
 
-function createGroupRow() {
+function createGroupRow(toggle) {
   const tr = el("tr", "group-row");
   const cell = el("td");
-  cell.colSpan = 6;
+  cell.colSpan = 5;
+  const button = el("button", "group-toggle");
+  button.type = "button";
+  const arrow = el("span", "group-arrow");
   const name = el("span", "group-name");
+  button.append(arrow, name);
+  button.addEventListener("click", () => toggle(tr._item));
+  const link = el("a", "group-link sub", "open host");
   const summary = el("span", "sub");
-  cell.append(name, summary);
+  cell.append(button, summary, link);
   tr.append(cell);
-  tr._refs = { name, summary };
+  tr._refs = { name, summary, arrow, button, link };
   return tr;
 }
 
-function updateGroupRow(tr, group) {
-  setText(tr._refs.name, group.host);
+function updateGroupRow(tr, group, collapsed) {
+  tr._item = group;
+  const r = tr._refs;
+  setText(r.name, group.label || NO_TYPE_LABEL);
+  setText(r.arrow, collapsed ? "▸" : "▾");
+  r.button.setAttribute("aria-expanded", collapsed ? "false" : "true");
   const bits = [`${group.count} job${group.count === 1 ? "" : "s"}`];
   if (group.failing) bits.push(`${group.failing} failing`);
-  setText(tr._refs.summary, bits.join(" · "));
+  setText(r.summary, bits.join(" · "));
+  setHidden(r.link, group.field !== "host");
+  if (group.field === "host") r.link.href = hostHref(group.label);
 }
 
 function updateRow(tr, job, tz) {
   const r = tr._refs;
   const bucket = bucketOf(job.last_status);
-  setText(r.agentLink, job.agent);
-  if (r.agentLink.getAttribute("href") !== agentHref(job.agent_id)) r.agentLink.href = agentHref(job.agent_id);
-  setText(r.agentHost, job.agent === job.host ? "" : job.host);
-  setHidden(r.agentHost, job.agent === job.host);
+  setText(r.hostLink, job.host);
+  if (r.hostLink.getAttribute("href") !== hostHref(job.host)) r.hostLink.href = hostHref(job.host);
+  setTitle(r.hostLink, job.agent === job.host ? "" : `Agent ${job.agent}`);
+  setTypeBadge(r.typeBadge, typeOf(job));
   setText(r.jobLink, job.job_name || "(unnamed)");
   if (r.jobLink.getAttribute("href") !== jobHref(job.agent_id, job.job_key)) r.jobLink.href = jobHref(job.agent_id, job.job_key);
   setText(r.pill, job.last_status);
@@ -141,26 +152,42 @@ function updateRow(tr, job, tz) {
       return pip;
     }));
   }
-  setText(r.totals, totalsText(job.status_counts));
+  setTitle(r.pips, totalsText(job.status_counts));
 }
 
 // Wires sorting on the table's [data-sort] buttons and renders rows into `body`.
-// With showHost false (a page about one agent) the Agent column is hidden.
+// With showHost false (a page about one host or agent) the Host column is hidden.
 export function createJobsTable({ table, body, empty, count, getTz, showHost = true }) {
   table.classList.toggle("no-host", !showHost);
   const state = {
     jobs: [],
     filter: "",
     problemsOnly: false,
+    type: "",
     group: "none",
-    // "host" is the key stored before the column was renamed.
-    sort: { key: { host: "agent" }[readStore("sortKey")] || readStore("sortKey") || "last", dir: readStore("sortDir") || "desc" },
+    collapsed: new Set(readCollapsed()),
+    // "agent" is the key stored before the column was renamed to Host.
+    sort: { key: { agent: "host" }[readStore("sortKey")] || readStore("sortKey") || "last", dir: readStore("sortDir") || "desc" },
   };
+
+  function readCollapsed() {
+    try { return JSON.parse(readStore("jobCollapsed")) || []; } catch (e) { return []; }
+  }
+
+  const collapseId = (group) => group.field + "\u0000" + group.label;
+
+  function toggle(group) {
+    const id = collapseId(group);
+    if (!state.collapsed.delete(id)) state.collapsed.add(id);
+    writeStore("jobCollapsed", JSON.stringify([...state.collapsed]));
+    render();
+  }
 
   function visible() {
     const needle = state.filter.trim().toLowerCase();
     const rows = state.jobs.filter((j) => {
-      if (needle && !(j.job_name + " " + j.host + " " + j.agent).toLowerCase().includes(needle)) return false;
+      if (needle && !(j.job_name + " " + j.host + " " + j.agent + " " + typeOf(j)).toLowerCase().includes(needle)) return false;
+      if (state.type && typeOf(j) !== state.type) return false;
       if (state.problemsOnly && ["success", "purged", "running"].includes(bucketOf(j.last_status))) return false;
       return true;
     });
@@ -170,13 +197,18 @@ export function createJobsTable({ table, body, empty, count, getTz, showHost = t
   function render(jobs) {
     if (jobs) state.jobs = jobs;
     const rows = visible();
-    const items = state.group === "host"
-      ? groupByHost(rows, (members) => ({ failing: members.filter((j) => bucketOf(j.last_status) === "failed").length }))
-      : rows;
+    const summarize = (members) => ({ failing: members.filter((j) => bucketOf(j.last_status) === "failed").length });
+    const grouped = state.group === "none" ? rows : groupBy(rows, state.group === "type" ? "job_type" : "host", summarize);
+    // A collapsed group keeps its header and drops its rows.
+    let hidden = false;
+    const items = grouped.filter((item) => {
+      if (item.group) hidden = state.collapsed.has(collapseId(item));
+      return item.group || !hidden;
+    });
     reconcile(body, items, {
       key: (item) => (item.group ? groupKey(item) : item.agent_id + "\u0000" + item.job_key),
-      create: (item) => (item.group ? createGroupRow() : createRow()),
-      update: (tr, item) => (item.group ? updateGroupRow(tr, item) : updateRow(tr, item, getTz())),
+      create: (item) => (item.group ? createGroupRow(toggle) : createRow()),
+      update: (tr, item) => (item.group ? updateGroupRow(tr, item, state.collapsed.has(collapseId(item))) : updateRow(tr, item, getTz())),
     });
     setHidden(empty, rows.length > 0);
     setText(empty, state.jobs.length ? "No jobs match the filter." : "No runs have been reported yet.");
@@ -204,6 +236,7 @@ export function createJobsTable({ table, body, empty, count, getTz, showHost = t
     render,
     setFilter(text) { state.filter = text; render(); },
     setProblemsOnly(value) { state.problemsOnly = value; render(); },
-    setGroup(value) { state.group = value === "host" ? "host" : "none"; render(); },
+    setType(value) { state.type = value; render(); },
+    setGroup(value) { state.group = value === "host" || value === "type" ? value : "none"; render(); },
   };
 }

@@ -224,6 +224,17 @@ export function refreshRelative(root, now) {
   });
 }
 
+// Pressing "/" outside a text field focuses `input`, like most dashboards.
+export function bindSlashFocus(input) {
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey) return;
+    const target = event.target;
+    if (target && (target.isContentEditable || ["INPUT", "SELECT", "TEXTAREA"].includes(target.tagName))) return;
+    event.preventDefault();
+    input.focus();
+  });
+}
+
 // ---------------------------------------------------------------- fetching and polling
 
 // Returns {notModified: true} on 304, otherwise {data, etag}. Throws on network or HTTP errors.

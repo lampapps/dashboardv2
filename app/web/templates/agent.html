@@ -2,7 +2,7 @@
 {% block title %}{{ agent_name }} - JABS{% endblock %}
 
 {% block content %}
-<nav class="crumbs sub" aria-label="Breadcrumb"><a href="{{ url_for('pages.agents') }}">Agents</a> <span aria-hidden="true">›</span> <span>{{ agent_name }}</span></nav>
+<nav class="crumbs sub" aria-label="Breadcrumb"><a href="{{ url_for('pages.agents') }}">Agents</a> <span aria-hidden="true">›</span> <a id="crumb-host" href="#" hidden></a> <span id="crumb-host-sep" aria-hidden="true" hidden>›</span> <span>{{ agent_name }}</span></nav>
 
 <section class="panel" id="agent" data-agent="{{ agent_id }}">
   <div class="panel-head">
@@ -59,12 +59,11 @@
     <table class="jobs" id="jobs">
       <thead>
         <tr>
-          <th scope="col" aria-sort="none" class="col-agent"><button class="sort" type="button" data-sort="agent">Agent</button></th>
+          <th scope="col" aria-sort="none" class="col-host"><button class="sort" type="button" data-sort="host">Host</button></th>
           <th scope="col" aria-sort="none"><button class="sort" type="button" data-sort="job">Job</button></th>
           <th scope="col" aria-sort="none"><button class="sort" type="button" data-sort="last">Last run</button></th>
           <th scope="col" aria-sort="none"><button class="sort" type="button" data-sort="next">Next run</button></th>
           <th scope="col" aria-sort="none"><button class="sort" type="button" data-sort="status">Recent runs</button></th>
-          <th scope="col" class="col-totals">Totals</th>
         </tr>
       </thead>
       <tbody id="jobs-body"></tbody>

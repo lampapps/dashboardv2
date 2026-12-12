@@ -68,11 +68,19 @@
   <div class="panel-head">
     <h2>Jobs</h2>
     <div class="filters">
-      <input id="job-search" class="input" type="search" placeholder="Filter jobs" aria-label="Filter jobs" autocomplete="off">
+      <input id="job-search" class="input" type="search" placeholder="Filter jobs (press /)" aria-label="Filter jobs" autocomplete="off">
+      <label class="sub">Type
+        <select id="type-filter" class="input" aria-label="Filter jobs by type">
+          <option value="">All</option>
+          <option value="restic">restic</option>
+          <option value="rsync">rsync</option>
+        </select>
+      </label>
       <label class="sub">Group by
         <select id="group-by" class="input" aria-label="Group jobs by">
-          <option value="none">None</option>
           <option value="host">Host</option>
+          <option value="type">Type</option>
+          <option value="none">None</option>
         </select>
       </label>
       <label class="check"><input id="problems-only" type="checkbox"> Problems only</label>
@@ -83,12 +91,11 @@
     <table class="jobs" id="jobs">
       <thead>
         <tr>
-          <th scope="col" aria-sort="none" class="col-agent"><button class="sort" type="button" data-sort="agent">Agent</button></th>
+          <th scope="col" aria-sort="none" class="col-host"><button class="sort" type="button" data-sort="host">Host</button></th>
           <th scope="col" aria-sort="none"><button class="sort" type="button" data-sort="job">Job</button></th>
           <th scope="col" aria-sort="none"><button class="sort" type="button" data-sort="last">Last run</button></th>
           <th scope="col" aria-sort="none"><button class="sort" type="button" data-sort="next">Next run</button></th>
           <th scope="col" aria-sort="none"><button class="sort" type="button" data-sort="status">Recent runs</button></th>
-          <th scope="col" class="col-totals">Totals</th>
         </tr>
       </thead>
       <tbody id="jobs-body"></tbody>

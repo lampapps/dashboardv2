@@ -1,5 +1,5 @@
 import {
-  el, setText, setClass, readStore, writeStore, getJson, poll, refreshRelative,
+  el, setText, setClass, readStore, writeStore, getJson, poll, refreshRelative, bindSlashFocus,
   initThemeToggle, fmtClock, fmtDuration, fmtPercent,
 } from "./ui.js";
 import { bucketOf } from "./shared.js";
@@ -164,8 +164,16 @@ function wire() {
     jobsTable.setProblemsOnly(event.target.checked);
   });
   $("job-search").addEventListener("input", (event) => jobsTable.setFilter(event.target.value));
+  bindSlashFocus($("job-search"));
+  const typeFilter = $("type-filter");
+  typeFilter.value = ["restic", "rsync"].includes(readStore("jobType")) ? readStore("jobType") : "";
+  jobsTable.setType(typeFilter.value);
+  typeFilter.addEventListener("change", (event) => {
+    writeStore("jobType", event.target.value);
+    jobsTable.setType(event.target.value);
+  });
   const groupBy = $("group-by");
-  groupBy.value = readStore("jobGroup") === "host" ? "host" : "none";
+  groupBy.value = ["none", "type"].includes(readStore("jobGroup")) ? readStore("jobGroup") : "host";
   jobsTable.setGroup(groupBy.value);
   groupBy.addEventListener("change", (event) => {
     writeStore("jobGroup", event.target.value);

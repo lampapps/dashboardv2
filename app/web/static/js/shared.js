@@ -1,5 +1,5 @@
 // Page-level constants and helpers shared by the pages (status vocabulary, links, the status timeline).
-import { setClass, setStyle, setTitle, el, fmtDateTime, fmtDuration } from "./ui.js";
+import { setClass, setStyle, setTitle, setText, setHidden, el, fmtDateTime, fmtDuration } from "./ui.js";
 
 // Run statuses as agents report them, folded into the six display buckets (mirrors the server).
 export const BUCKET_OF = {
@@ -18,27 +18,59 @@ export const HOST_SOURCE_LABEL = {
   reported: "reported by the agent", configured: "set in agents.yaml", agent: "the agent name; none reported or configured",
 };
 
-// "host / agent", or just the one name when they are the same.
-export const agentLabel = (host, agent) => (host === agent ? agent : `${host} / ${agent}`);
-
 // "update v0.9.1 available" for an agent card's meta line, or null when it is not behind. The dashboard only shows
 // this; the update itself is run on the agent's host.
 export const updateText = (update) => (update && update.available ? `update ${update.latest} available` : null);
 
-export const groupKey = (item) => "\u0001group\u0000" + item.host;
+export const groupKey = (item) => "\u0001group\u0000" + item.label;
 
-// Inserts a {group: true, host, count, ...summarize(members)} header before each host's rows.
-// Hosts come out alphabetically; rows keep their incoming order within a host.
-export function groupByHost(rows, summarize = () => ({})) {
-  const byHost = new Map();
+export const hostHref = (host) => `/hosts/${encodeURIComponent(host)}`;
+
+// Job types as agents report them ("restic", "rsync"); empty when the agent does not say.
+export const NO_TYPE_LABEL = "Unknown type";
+export const typeOf = (job) => job.job_type || "";
+
+// "4 restic · 2 rsync" from a {type: count} map, biggest first; "" when there are none.
+export function typeSummary(types) {
+  return Object.entries(types || {})
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([type, count]) => `${count} ${type}`).join(" · ");
+}
+
+// An id-safe anchor for a group label, e.g. "P3 Tiny" -> "host-p3-tiny".
+export const anchorId = (label) => "host-" + (String(label).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "x");
+
+// Fills the breadcrumb's host link (ids crumb-host and crumb-host-sep) once the host is known.
+export function setHostCrumb(host) {
+  const link = document.getElementById("crumb-host");
+  const sep = document.getElementById("crumb-host-sep");
+  setText(link, host);
+  link.href = hostHref(host);
+  setHidden(link, false);
+  setHidden(sep, false);
+}
+
+// A small "restic"/"rsync" tag; hidden while the agent has not said what the job is.
+export function setTypeBadge(node, type) {
+  setText(node, type || "");
+  setHidden(node, !type);
+  setClass(node, "badge badge-" + (type === "restic" || type === "rsync" ? type : "other"));
+}
+
+// Inserts a {group: true, label, count, ...summarize(members)} header before each group's rows, grouped by
+// row[field] ("host" or "job_type"). Groups come out alphabetically (rows with no value last); rows keep their
+// incoming order within a group.
+export function groupBy(rows, field, summarize = () => ({})) {
+  const groups = new Map();
   rows.forEach((row) => {
-    if (!byHost.has(row.host)) byHost.set(row.host, []);
-    byHost.get(row.host).push(row);
+    const label = row[field] || "";
+    if (!groups.has(label)) groups.set(label, []);
+    groups.get(label).push(row);
   });
   const items = [];
-  [...byHost.keys()].sort((a, b) => a.localeCompare(b)).forEach((host) => {
-    const members = byHost.get(host);
-    items.push({ group: true, host, count: members.length, ...summarize(members) }, ...members);
+  [...groups.keys()].sort((a, b) => (a === "") - (b === "") || a.localeCompare(b)).forEach((label) => {
+    const members = groups.get(label);
+    items.push({ group: true, label, field, count: members.length, ...summarize(members) }, ...members);
   });
   return items;
 }
