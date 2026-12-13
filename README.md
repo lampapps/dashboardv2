@@ -31,7 +31,7 @@ It installs the prerequisites, creates the system account `jabs-dashboard` (no l
 jabs-dashboard
 ```
 
-opens the admin console as root (through `sudo`): edit `config.yaml` and `.env` (Files tab), register your agents (Agents tab) and install the services (Service tab, `i`). [Installing](docs/install.md) has the steps, the script's options and a manual install.
+opens the admin console as root (through `sudo`): edit `config.yaml` and `.env` (Config tab), register your agents (Agents tab) and install the services (Service tab, `i`). [Installing](docs/install.md) has the steps, the script's options and a manual install.
 
 To move to a newer release later: `jabs-dashboard update` (see [Updating](docs/updating.md)).
 

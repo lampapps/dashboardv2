@@ -58,7 +58,7 @@ class AdminApp(App):
         Binding("q", "quit", "Quit"),
         Binding("r", "refresh_pane", "Refresh"),
         Binding("1", "tab('agents')", "Agents", show=False),
-        Binding("2", "tab('files')", "Files", show=False),
+        Binding("2", "tab('files')", "Config", show=False),
         Binding("3", "tab('database')", "Database", show=False),
         Binding("4", "tab('diagnostics')", "Diagnostics", show=False),
         Binding("5", "tab('service')", "Service", show=False),

@@ -6,7 +6,7 @@
 | `config/agents.yaml` | The agent registry. Keys are stored only as SHA-256 hashes. Managed with the `agent` commands or the console; edits take effect without a restart |
 | `.env` | Secrets: `JABS_SMTP_USERNAME`, `JABS_SMTP_PASSWORD`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`. `ENV_MODE=development` raises logging to DEBUG and prefixes email subjects with `[DEV]` |
 
-The config files are `root:jabs-dashboard` mode 0640 (the service reads them but cannot change them); the console and the CLI restore that after every write. The files are untracked and have an `*.example.*` template beside them (`.env.example`), so [updates](updating.md) never touch them. Check them with `jabs-dashboard config` or the console's Files tab.
+The config files are `root:jabs-dashboard` mode 0640 (the service reads them but cannot change them); the console and the CLI restore that after every write. The files are untracked and have an `*.example.*` template beside them (`.env.example`), so [updates](updating.md) never touch them. Check them with `jabs-dashboard config` or the console's Config tab.
 
 ## Agents
 
