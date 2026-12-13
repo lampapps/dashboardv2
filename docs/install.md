@@ -7,7 +7,7 @@ The dashboard is installed from its git repository and always sits at a release 
 On a Debian or Ubuntu host (any systemd Linux works; the script only installs packages with `apt`), download the script, read it, and run it as root:
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/lampapps/dashboardv2/main/deploy/bootstrap.sh
+curl -fsSLO https://raw.githubusercontent.com/lampapps/jabs_dashboard/main/deploy/bootstrap.sh
 less bootstrap.sh
 sudo bash bootstrap.sh
 ```
@@ -72,7 +72,7 @@ To try the dashboard before installing services, run `jabs-dashboard web --dev` 
 The same without the script, as root:
 
 ```bash
-git clone --branch vX.Y.Z https://github.com/lampapps/dashboardv2.git /opt/jabs-dashboard   # a release tag from the Tags page
+git clone --branch vX.Y.Z https://github.com/lampapps/jabs_dashboard.git /opt/jabs-dashboard   # a release tag from the Tags page
 cd /opt/jabs-dashboard
 ./setup.sh
 deploy/install.sh --wrapper-only          # the jabs-dashboard command

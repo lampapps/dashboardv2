@@ -8,7 +8,7 @@ About once a day the tick runs `git ls-remote --tags` for the dashboard and for 
 
 | Component | Repository | Matched by |
 | --- | --- | --- |
-| Dashboard | `lampapps/dashboardv2` | its own `VERSION` |
+| Dashboard | `lampapps/jabs_dashboard` | its own `VERSION` |
 | JABS agent | `lampapps/jabs-agent` | heartbeat `agent_type` `Backup` |
 | DNS backup agent | `lampapps/jabs-dns-backup-agent` | heartbeat `agent_type` `DNS Backup` |
 

@@ -30,7 +30,7 @@ class TestBootstrap:
         assert result.returncode == 0, result.stderr
         out = result.stdout
         assert "+ useradd --system --no-create-home --shell /usr/sbin/nologin no-such-account" in out
-        assert f"clone --quiet --branch v0.0.1 https://github.com/lampapps/dashboardv2.git {target}" in out
+        assert f"clone --quiet --branch v0.0.1 https://github.com/lampapps/jabs_dashboard.git {target}" in out
         assert f"+ JABS_SERVICE_USER=no-such-account {target}/setup.sh --quiet" in out and "(as " not in out
         assert f"+ {target}/deploy/install.sh --name jabs-dashboard --wrapper-only" in out
         assert f"+ {target}/deploy/install.sh --name jabs-dashboard --user no-such-account\n" in out

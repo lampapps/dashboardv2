@@ -39,7 +39,7 @@ class TestComponents:
         found = releases.components(cfg)
         assert set(found) == {"dashboard", "agent", "dns"}
         assert found["dns"]["url"] == "https://github.com/lampapps/jabs-dns-backup-agent.git"
-        assert found["dashboard"]["url"] == "https://github.com/lampapps/dashboardv2.git"
+        assert found["dashboard"]["url"] == "https://github.com/lampapps/jabs_dashboard.git"
         assert [found[n]["agent_type"] for n in ("agent", "dns")] == ["Backup", "DNS Backup"]
         assert found["agent"]["url"] == "https://github.com/lampapps/jabs-agent.git"
 
@@ -113,7 +113,7 @@ class TestNewestTag:
 
 class TestRefresh:
     def test_it_stores_the_newest_tag_of_every_component(self, conn, cfg, monkeypatch):
-        monkeypatch.setattr(releases, "newest_tag", lambda url: "v1.2.3" if "dashboardv2" in url else None)
+        monkeypatch.setattr(releases, "newest_tag", lambda url: "v1.2.3" if "jabs_dashboard" in url else None)
         outcome = releases.refresh(conn, cfg, now=1000.0)
         assert set(outcome) == {"dashboard", "agent", "dns"} and not any(outcome.values())
         rows = releases.stored(conn)

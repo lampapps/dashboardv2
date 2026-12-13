@@ -20,7 +20,7 @@ Version 1.0.0 is the first stable agent API: everything is under `/api/v2/` and 
 On a Debian or Ubuntu host, download the script, read it, and run it as root. It asks before it installs anything:
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/lampapps/dashboardv2/main/deploy/bootstrap.sh
+curl -fsSLO https://raw.githubusercontent.com/lampapps/jabs_dashboard/main/deploy/bootstrap.sh
 less bootstrap.sh
 sudo bash bootstrap.sh
 ```

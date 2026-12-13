@@ -20,7 +20,7 @@ set -euo pipefail
 
 # ---- this agent's identity -------------------------------------------------------------------------------
 NAME=jabs-dashboard
-REPO_URL=https://github.com/lampapps/dashboardv2.git
+REPO_URL=https://github.com/lampapps/jabs_dashboard.git
 APT_PACKAGES_TOOLS=(git)   # command -> apt package, same name; python is handled separately
 # ----------------------------------------------------------------------------------------------------------
 
