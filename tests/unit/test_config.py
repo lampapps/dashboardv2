@@ -1,3 +1,4 @@
+import os
 import re
 import pytest
 
@@ -126,6 +127,15 @@ class TestAgents:
         assert re.fullmatch(config.AGENT_ID_PATTERN, agent.id)
         assert agent.id not in (agent.name, key, agent.key_hash)
         assert config.add_agent("b", path=path) and config.load_agents(path)[1].id != agent.id
+
+    def test_rewrite_keeps_the_owner_of_the_existing_file(self, tmp_path, monkeypatch):
+        path = tmp_path / "agents.yaml"
+        config.add_agent("a", path=path)
+        owned = []
+        monkeypatch.setattr(os, "chown", lambda target, uid, gid: owned.append((uid, gid)))
+        config.rekey_agent("a", path=path)
+        st = path.stat()
+        assert owned == [(st.st_uid, st.st_gid)]
 
     def test_duplicate_ids_are_rejected(self, tmp_path):
         path = write(tmp_path / "agents.yaml", (

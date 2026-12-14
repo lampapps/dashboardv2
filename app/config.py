@@ -336,6 +336,19 @@ def describe_key_owner(agent: Optional[AgentConfig]) -> str:
     return f"belongs to agent '{agent.name}'" + ("; " + "; ".join(problems) if problems else "; it will be accepted")
 
 
+def _keep_owner(path: Path, tmp_name: str) -> None:
+    """Give the replacement the owner and group of the file it replaces, so the service account can still read it.
+
+    Without this, a write by root leaves root:root until fix_permissions runs, which the admin console only does
+    after its dialog closes; every agent request fails meanwhile.
+    """
+    try:
+        old = path.stat()
+        os.chown(tmp_name, old.st_uid, old.st_gid)
+    except OSError:
+        pass  # no previous file, or not allowed to chown: fix_permissions covers it
+
+
 def _write_agents(agents: list[AgentConfig], path: Path) -> None:
     body = AGENTS_HEADER + yaml.safe_dump(
         {"agents": [a.model_dump(exclude_none=True) for a in agents]},
@@ -347,6 +360,7 @@ def _write_agents(agents: list[AgentConfig], path: Path) -> None:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             handle.write(body)
         os.chmod(tmp_name, 0o640)
+        _keep_owner(path, tmp_name)
         os.replace(tmp_name, path)
     except OSError:
         Path(tmp_name).unlink(missing_ok=True)
