@@ -59,7 +59,7 @@ export function createCard() {
   const cfg = el("dl", "facts");
   const refs = {
     enabled: fact(cfg, "Enabled"), grace: fact(cfg, "Grace period"), alerts: fact(cfg, "Offline alerts"),
-    ip: fact(cfg, "Allowed IP"), notes: fact(cfg, "Notes"),
+    notes: fact(cfg, "Notes"),
   };
   details.append(cfg);
   // Below the two-column facts, not inside them, so long paths get the whole card width.
@@ -168,7 +168,6 @@ export function updateCard(card, agent, ctx) {
   setText(r.enabled, cfg.enabled ? "yes" : "no");
   setText(r.grace, `${cfg.grace_minutes} min`);
   setText(r.alerts, cfg.offline_alerts ? "on" : "off");
-  setText(r.ip, cfg.allowed_ip || "any");
   setText(r.notes, cfg.notes || "–");
   renderJobsConfig(r.jobsConfig, agent.jobs_config);
 }

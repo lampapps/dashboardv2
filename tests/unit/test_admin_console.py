@@ -163,12 +163,12 @@ class TestAgents:
             await wait_for(pilot, lambda: table_rows(app, "agents-table"))
             app.query_one("#edit", Button).press()
             await wait_dialog(pilot, app, "Edit agent nas1")
-            fill(app, grace_minutes="15", notes="the NAS", allowed_ip="10.0.0.9")
+            fill(app, grace_minutes="15", notes="the NAS")
             app.screen.query_one("#f-offline_alerts").value = False
             await press(pilot, app, "save")
             await wait_for(pilot, lambda: config.load_agents()[0].grace_minutes == 15)
             (agent,) = config.load_agents()
-            assert (agent.notes, agent.allowed_ip, agent.offline_alerts) == ("the NAS", "10.0.0.9", False)
+            assert (agent.notes, agent.offline_alerts) == ("the NAS", False)
             assert agent.key_hash == config.hash_key(key)
 
         drive(scenario)
@@ -315,7 +315,7 @@ class TestAgents:
         async def scenario(app, pilot):
             await wait_for(pilot, lambda: table_rows(app, "agents-table"))
             row = table_rows(app, "agents-table")[0]
-            assert row[6] == "10 min ago" and row[7] == "up"
+            assert row[5] == "10 min ago" and row[6] == "up"
 
         drive(scenario)
 

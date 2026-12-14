@@ -3,7 +3,6 @@
 import contextlib
 import fcntl
 import hashlib
-import ipaddress
 import os
 import re
 import secrets
@@ -82,15 +81,6 @@ class ServerConfig(_Model):
     port: int = Field(5002, ge=1, le=65535)
     workers: int = Field(2, ge=1, le=16)
     threads: int = Field(2, ge=1, le=32)
-    # Reverse proxies (Caddy, nginx) whose X-Forwarded-For is believed; everyone else's is ignored.
-    trusted_proxies: list[str] = Field(default_factory=list)
-
-    @field_validator("trusted_proxies")
-    @classmethod
-    def _valid_proxies(cls, value: list) -> list:
-        for item in value:
-            ipaddress.ip_address(item)
-        return value
 
 
 class Drive(_Model):
@@ -237,15 +227,7 @@ class AgentConfig(_Model):
     enabled: bool = True
     grace_minutes: int = Field(60, ge=1, le=10080)
     notes: str = ""
-    allowed_ip: Optional[str] = None
     offline_alerts: bool = True
-
-    @field_validator("allowed_ip")
-    @classmethod
-    def _valid_ip(cls, value: Optional[str]) -> Optional[str]:
-        if value is not None:
-            ipaddress.ip_address(value)
-        return value
 
 
 class AgentsFile(_Model):
@@ -258,6 +240,9 @@ class AgentsFile(_Model):
             missing = [str(a.get("name", "?")) for a in data["agents"] if isinstance(a, dict) and not a.get("id")]
             if missing:
                 raise ValueError(f"no id for agent(s) {', '.join(missing)}; run `python -m app agent adopt` to add them")
+            for a in data["agents"]:
+                if isinstance(a, dict):
+                    a.pop("allowed_ip", None)  # removed in 1.3.0; old files still load
         return data
 
     @model_validator(mode="after")
@@ -340,8 +325,6 @@ def describe_key_owner(agent: Optional[AgentConfig]) -> str:
     problems = []
     if not agent.enabled:
         problems.append("the agent is DISABLED, so the key is rejected")
-    if agent.allowed_ip:
-        problems.append(f"it is only accepted from {agent.allowed_ip}")
     return f"belongs to agent '{agent.name}'" + ("; " + "; ".join(problems) if problems else "; it will be accepted")
 
 
@@ -377,13 +360,13 @@ def _write_agents(agents: list[AgentConfig], path: Path) -> None:
 
 
 def add_agent(name: str, grace_minutes: int = 60, notes: str = "",
-              allowed_ip: Optional[str] = None, path: Optional[PathLike] = None, host: str = "") -> str:
+              path: Optional[PathLike] = None, host: str = "") -> str:
     """Register an agent and return its API key; only the key's hash is stored."""
     path = Path(path or settings.AGENTS_PATH)
     key = generate_key()
     try:
         entry = AgentConfig(id=str(uuid.uuid4()), name=name, host=host, key_hash=hash_key(key),
-                            grace_minutes=grace_minutes, notes=notes, allowed_ip=allowed_ip)
+                            grace_minutes=grace_minutes, notes=notes)
     except ValidationError as exc:
         raise ConfigError(_format_errors(path, exc)) from exc
 
@@ -470,11 +453,11 @@ def set_agent_enabled(name: str, enabled: bool, path: Optional[PathLike] = None)
     _edit_agents(Path(path or settings.AGENTS_PATH), toggle)
 
 
-EDITABLE_AGENT_FIELDS = ("host", "grace_minutes", "notes", "allowed_ip", "offline_alerts")
+EDITABLE_AGENT_FIELDS = ("host", "grace_minutes", "notes", "offline_alerts")
 
 
 def update_agent(name: str, path: Optional[PathLike] = None, **changes: object) -> AgentConfig:
-    """Change an agent's settings (allowed_ip=None clears it) and return the validated entry."""
+    """Change an agent's settings and return the validated entry."""
     path = Path(path or settings.AGENTS_PATH)
     unknown = sorted(set(changes) - set(EDITABLE_AGENT_FIELDS))
     if unknown:

@@ -176,17 +176,6 @@ class TestIngestHttp:
         conn.close()
         assert agents == [("renamed",)] and runs == 2
 
-    def test_allowed_ip_restricts_where_a_key_works(self, home):
-        db.init_db()
-        key = config.add_agent("locked", allowed_ip="10.0.0.5")
-        app = create_app(config.load_config()).test_client()
-
-        denied = app.post(HEARTBEAT, json={}, headers={"X-API-Key": key},
-                          environ_base={"REMOTE_ADDR": "10.0.0.9"})
-        allowed = app.post(HEARTBEAT, json={}, headers={"X-API-Key": key},
-                           environ_base={"REMOTE_ADDR": "10.0.0.5"})
-        assert (denied.status_code, allowed.status_code) == (403, 201)
-
     def test_errors_never_echo_internal_details(self, client, key, monkeypatch):
         import sqlite3
 

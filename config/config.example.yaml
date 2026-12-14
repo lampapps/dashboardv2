@@ -11,9 +11,6 @@ server:
   port: 5002
   workers: 2
   threads: 2
-  # Addresses of the reverse proxy in front of the dashboard. Only a connection from one of them has its
-  # X-Forwarded-For believed, so an agent's allowed_ip and the rejected-key log see the real client.
-  # trusted_proxies: ["10.10.1.2"]
 
 # Status badges shown across the top of the dashboard (Uptime Kuma or any image URL).
 badges:

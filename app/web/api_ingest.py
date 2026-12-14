@@ -63,8 +63,6 @@ def _authenticate() -> tuple:
         return None, _error("Invalid API key", 403)
     if not agent.enabled:
         return None, _error(f"Agent '{agent.name}' is disabled", 403)
-    if agent.allowed_ip and request.remote_addr != agent.allowed_ip:
-        return None, _error("API key not accepted from this address", 403)
     return agent, None
 
 

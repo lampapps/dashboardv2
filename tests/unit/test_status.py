@@ -209,7 +209,7 @@ class TestHttp:
         conn.close()
 
     def test_agents_payload(self, client, home):
-        key = config.add_agent("nas1", grace_minutes=30, notes="the NAS", allowed_ip=None)
+        key = config.add_agent("nas1", grace_minutes=30, notes="the NAS")
         config.add_agent("idle")
         config.set_agent_enabled("idle", False)
         client.post("/api/v2/events", headers={"X-API-Key": key}, json={
@@ -225,7 +225,7 @@ class TestHttp:
         nas = by_name["nas1"]
         assert (nas["status"], nas["version"], nas["agent_type"]) == ("up", "2.0", "NAS Sync")
         assert nas["config"] == {"enabled": True, "host": "", "grace_minutes": 30, "notes": "the NAS",
-                                 "allowed_ip": None, "offline_alerts": True}
+                                 "offline_alerts": True}
         assert nas["host"] == "nas1"  # no host configured: shown under the agent name
         assert (nas["jobs"]["total"], nas["jobs"]["failing"], nas["jobs"]["types"]) == (1, 0, {})
         assert [j["job_name"] for j in nas["jobs"]["list"]] == ["nightly"]

@@ -82,7 +82,7 @@ class AgentsPane(Pane):
 
     def on_mount(self) -> None:
         table = self.query_one(DataTable)
-        table.add_columns("Name", "Host", "State", "Grace", "Allowed IP", "Alerts", "Last contact", "Status", "Version",
+        table.add_columns("Name", "Host", "State", "Grace", "Alerts", "Last contact", "Status", "Version",
                           "Update")
         self.set_interval(15, self._auto_refresh)
 
@@ -115,7 +115,7 @@ class AgentsPane(Pane):
         for agent in agents:
             state = states.get(agent.id, {})
             table.add_row(agent.name, agent.host or "-", "enabled" if agent.enabled else "DISABLED",
-                          f"{agent.grace_minutes} min", agent.allowed_ip or "any", "on" if agent.offline_alerts else "off",
+                          f"{agent.grace_minutes} min", "on" if agent.offline_alerts else "off",
                           ago(state.get("last_heartbeat")), state.get("status") or "-", state.get("version") or "-",
                           state.get("update") or "", key=agent.id)
         if keep is not None:
@@ -140,12 +140,11 @@ class AgentsPane(Pane):
             {"key": "host", "label": "Host", "kind": "text", "help": "The machine it runs on, shown beside its jobs. Empty: use the name."},
             {"key": "grace_minutes", "label": "Grace (minutes without contact before it counts as down)", "kind": "int", "value": 60},
             {"key": "notes", "label": "Notes", "kind": "text"},
-            {"key": "allowed_ip", "label": "Allowed IP", "kind": "text", "help": "Only accept the key from this address. Empty: any."},
         ]
 
         def submit(values: dict) -> tuple:
             key = config.add_agent(values["name"], grace_minutes=values["grace_minutes"], notes=values["notes"],
-                                   allowed_ip=values["allowed_ip"] or None, host=values["host"])
+                                   host=values["host"])
             return values["name"], key
 
         result = await self.admin.form("Add agent", fields, submit, "Add")
@@ -165,14 +164,12 @@ class AgentsPane(Pane):
             {"key": "host", "label": "Host", "kind": "text", "value": agent.host, "help": "Empty: use the agent name."},
             {"key": "grace_minutes", "label": "Grace (minutes)", "kind": "int", "value": agent.grace_minutes},
             {"key": "notes", "label": "Notes", "kind": "text", "value": agent.notes},
-            {"key": "allowed_ip", "label": "Allowed IP", "kind": "text", "value": agent.allowed_ip or "",
-             "help": "Empty: accept the key from any address."},
             {"key": "offline_alerts", "label": "Send offline alert emails", "kind": "bool", "value": agent.offline_alerts},
         ]
 
         def submit(values: dict) -> bool:
             config.update_agent(agent.name, host=values["host"], grace_minutes=values["grace_minutes"],
-                                notes=values["notes"], allowed_ip=values["allowed_ip"] or None,
+                                notes=values["notes"],
                                 offline_alerts=values["offline_alerts"])
             return True
 

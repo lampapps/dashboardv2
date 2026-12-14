@@ -43,14 +43,8 @@ class TestAgentEditing:
         assert (updated.grace_minutes, updated.offline_alerts, updated.notes, updated.host) == (90, False, "n", "H")
         assert config.load_agents()[0].grace_minutes == 90
 
-    def test_update_keeps_the_key_and_can_clear_the_allowed_ip(self, home):
-        key = config.add_agent("nas1", allowed_ip="10.0.0.5")
-        config.update_agent("nas1", allowed_ip=None)
-        (agent,) = config.load_agents()
-        assert agent.allowed_ip is None and agent.key_hash == config.hash_key(key)
-
     @pytest.mark.parametrize("changes,message", [
-        ({"grace_minutes": 0}, "grace_minutes"), ({"allowed_ip": "nope"}, "allowed_ip"),
+        ({"grace_minutes": 0}, "grace_minutes"),
         ({"host": "two words"}, "host"), ({"key_hash": "x"}, "cannot change key_hash"),
     ])
     def test_update_rejects_bad_values_and_leaves_the_file_alone(self, home, changes, message):
@@ -79,11 +73,10 @@ class TestAgentEditing:
 
 class TestRenamingAnAgent:
     def test_registry_rename_keeps_key_and_settings(self, home):
-        key = config.add_agent("old", grace_minutes=30, notes="n", host="H", allowed_ip="10.0.0.5")
+        key = config.add_agent("old", grace_minutes=30, notes="n", host="H")
         config.rename_agent("old", "new")
         (agent,) = config.load_agents()
-        assert (agent.name, agent.grace_minutes, agent.notes, agent.host, agent.allowed_ip) == \
-            ("new", 30, "n", "H", "10.0.0.5")
+        assert (agent.name, agent.grace_minutes, agent.notes, agent.host) == ("new", 30, "n", "H")
         assert agent.key_hash == config.hash_key(key)
 
     @pytest.mark.parametrize("old,new,message", [
@@ -369,13 +362,10 @@ class TestTick:
 class TestCli:
     def test_agent_set(self, home, capsys):
         run_cli(capsys, "agent", "add", "nas1")
-        code, out, _ = run_cli(capsys, "agent", "set", "nas1", "--grace-minutes", "15", "--no-alerts",
-                               "--allowed-ip", "10.0.0.9")
-        assert code == 0 and "allowed_ip" in out
+        code, out, _ = run_cli(capsys, "agent", "set", "nas1", "--grace-minutes", "15", "--no-alerts")
+        assert code == 0 and "offline_alerts" in out
         (agent,) = config.load_agents()
-        assert (agent.grace_minutes, agent.offline_alerts, agent.allowed_ip) == (15, False, "10.0.0.9")
-        assert run_cli(capsys, "agent", "set", "nas1", "--allowed-ip", "")[0] == 0
-        assert config.load_agents()[0].allowed_ip is None
+        assert (agent.grace_minutes, agent.offline_alerts) == (15, False)
 
     def test_agent_set_needs_an_option_and_reports_bad_values(self, home, capsys):
         run_cli(capsys, "agent", "add", "nas1")

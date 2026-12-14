@@ -88,7 +88,7 @@ def _cmd_reset(args: argparse.Namespace) -> int:
 
 def _cmd_agent_add(args: argparse.Namespace) -> int:
     key = config.add_agent(args.name, grace_minutes=args.grace_minutes, notes=args.notes,
-                           allowed_ip=args.allowed_ip, host=args.host)
+                           host=args.host)
     print(f"Agent '{args.name}' registered in {settings.AGENTS_PATH} (id {config.find_agent(args.name).id})")
     print(f"API key (shown once; set it as JABS_AGENT_KEY on the agent): {key}")
     return 0
@@ -150,8 +150,6 @@ def _cmd_agent_set(args: argparse.Namespace) -> int:
         changes["grace_minutes"] = args.grace_minutes
     if args.notes is not None:
         changes["notes"] = args.notes
-    if args.allowed_ip is not None:
-        changes["allowed_ip"] = args.allowed_ip or None  # an empty value clears the restriction
     if args.alerts is not None:
         changes["offline_alerts"] = args.alerts
     if not changes:
@@ -481,7 +479,6 @@ def build_parser() -> argparse.ArgumentParser:
     agent_add.add_argument("--grace-minutes", type=int, default=60,
                            help="minutes without contact before the agent counts as down")
     agent_add.add_argument("--notes", default="")
-    agent_add.add_argument("--allowed-ip", help="only accept this agent's key from this address")
     agent_add.set_defaults(func=_cmd_agent_add)
     agent_sub.add_parser("list", help="list registered agents").set_defaults(func=_cmd_agent_list)
     agent_set = agent_sub.add_parser("set", help="change an agent's settings")
@@ -489,7 +486,6 @@ def build_parser() -> argparse.ArgumentParser:
     agent_set.add_argument("--host", help="machine the agent runs on (empty: use the agent name)")
     agent_set.add_argument("--grace-minutes", type=int, help="minutes without contact before the agent counts as down")
     agent_set.add_argument("--notes")
-    agent_set.add_argument("--allowed-ip", help="only accept the key from this address (empty: any address)")
     agent_set.add_argument("--alerts", action=argparse.BooleanOptionalAction, help="send offline alert emails")
     agent_set.set_defaults(func=_cmd_agent_set)
     agent_rename = agent_sub.add_parser(

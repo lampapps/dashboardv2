@@ -15,7 +15,7 @@ All agent endpoints live under `/api/v2/`. This is API version 1 (dashboard 1.0.
   2. The agent keeps the key (for example `JABS_AGENT_KEY` in its `.env`) and sends it as `X-API-Key: <key>`.
   3. The dashboard identifies the agent by the key alone. Several agents can run on one machine as long as each has its own key.
 
-  A missing header gets `401`. A key that matches no registered agent, a disabled agent, or a request from an address other than the agent's optional `allowed_ip` gets `403`. **A new agent must be registered before it can send anything.**
+  A missing header gets `401`. A key that matches no registered agent or a disabled agent gets `403`. **A new agent must be registered before it can send anything.**
 - Host name: an agent may send its machine name in `hostname` (every endpoint except purge). It is used when present. Otherwise the `host` set at registration is used, otherwise the agent's name. A value that is not a plausible host name is ignored, not rejected. Other unknown fields are ignored.
 - Bodies must be JSON objects; otherwise the response is `400 {"error": "Request body must be a JSON object"}`. A missing required field or a field of the wrong type gives `400 {"error": "Invalid value for '<field>': <reason>"}`.
 - Text fields are untrusted: long values are truncated (for example `message` at 2000 characters) and the UI shows them as plain text.

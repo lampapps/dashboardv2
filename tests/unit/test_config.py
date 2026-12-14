@@ -105,8 +105,7 @@ class TestAgents:
         assert path.read_text() == before
 
     @pytest.mark.parametrize("kwargs", [
-        {"name": "has space"}, {"name": "-leading"}, {"name": "ok", "allowed_ip": "not-an-ip"},
-        {"name": "ok", "grace_minutes": 0},
+        {"name": "has space"}, {"name": "-leading"}, {"name": "ok", "grace_minutes": 0},
     ])
     def test_invalid_agent_is_rejected(self, tmp_path, kwargs):
         with pytest.raises(config.ConfigError):
@@ -136,6 +135,10 @@ class TestAgents:
         config.rekey_agent("a", path=path)
         st = path.stat()
         assert owned == [(st.st_uid, st.st_gid)]
+
+    def test_a_removed_allowed_ip_setting_in_an_old_file_is_ignored(self, tmp_path):
+        path = write(tmp_path / "agents.yaml", f"agents:\n  - id: {ID_A}\n    name: a\n    key_hash: {'a' * 64}\n    allowed_ip: 10.0.0.5\n")
+        assert [a.name for a in config.load_agents(path)] == ["a"]
 
     def test_duplicate_ids_are_rejected(self, tmp_path):
         path = write(tmp_path / "agents.yaml", (

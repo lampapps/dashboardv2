@@ -25,9 +25,9 @@ Run as `jabs-dashboard <command>` (it runs as root through `sudo`; commands that
 | `update [--check] [--to TAG] [--yes] [--force] [--no-units]` | Install the newest release; see [Updating](updating.md) |
 | `releases [--refresh]` | Show the newest release of each component and what is out of date; `--refresh` looks them up now |
 | `testmail` | Send a test message with the email settings |
-| `agent add NAME [--host HOST] [--grace-minutes N] [--notes TEXT] [--allowed-ip IP]` | Register an agent and print its key once |
+| `agent add NAME [--host HOST] [--grace-minutes N] [--notes TEXT]` | Register an agent and print its key once |
 | `agent list`, `agent enable NAME`, `agent disable NAME` | Manage the registry; a disabled agent's key is rejected |
-| `agent set NAME [--host H] [--grace-minutes N] [--notes T] [--allowed-ip IP] [--alerts/--no-alerts]` | Change an agent's settings (an empty `--allowed-ip ''` clears the restriction) |
+| `agent set NAME [--host H] [--grace-minutes N] [--notes T] [--alerts/--no-alerts]` | Change an agent's settings |
 | `agent rename NAME NEW_NAME` | Change an agent's name; only the label changes, its id, key, settings and history stay and the agent needs no change. Refused when `NEW_NAME` is registered |
 | `agent adopt` | Give an id to every agent in `agents.yaml` that lacks one (for an `agents.yaml` written by hand without ids) |
 | `agent rekey NAME` | Issue a new API key for an agent (printed once); the old key stops working at once, the id, name and history stay |

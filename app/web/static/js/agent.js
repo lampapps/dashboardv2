@@ -57,7 +57,6 @@ function render(data) {
   setText($("a-host"), `${data.host} (${HOST_SOURCE_LABEL[data.host_source]})`);
   setText($("a-grace"), `${cfg.grace_minutes} min`);
   setText($("a-alerts"), cfg.offline_alerts ? "on" : "off");
-  setText($("a-ip"), cfg.allowed_ip || "any");
   setText($("a-notes"), cfg.notes || "–");
   const scheduled = data.jobs_config.flatMap((j) => j.schedules.filter((s) => s.enabled).map((s) => `${j.job_name}: ${s.cron}`));
   setText($("a-schedules"), scheduled.length ? scheduled.join("\n") : "–");

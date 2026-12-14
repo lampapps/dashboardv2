@@ -91,7 +91,7 @@ def _card(ctx: _Context, agent: AgentConfig, start: float) -> dict:
                                         state["version"] if state else None),
         "config": {
             "enabled": agent.enabled, "host": agent.host, "grace_minutes": agent.grace_minutes, "notes": agent.notes,
-            "allowed_ip": agent.allowed_ip, "offline_alerts": agent.offline_alerts,
+            "offline_alerts": agent.offline_alerts,
         },
         "uptime": uptime(spans),
         "spans": spans,
