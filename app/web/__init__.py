@@ -10,6 +10,7 @@ from flask import Flask, jsonify
 from .. import db, releases, settings
 from ..agents import AgentRegistry
 from ..config import Config, load_config
+from .proxy import TrustedProxyFix
 
 # Agent payloads are small JSON; anything larger is a mistake or abuse.
 MAX_REQUEST_BYTES = 1024 * 1024
@@ -29,6 +30,8 @@ def create_app(cfg: Optional[Config] = None) -> Flask:
     cfg = cfg or load_config()
     app = Flask(__name__)
     app.config["JABS_CONFIG"] = cfg
+    if cfg.server.trusted_proxies:
+        app.wsgi_app = TrustedProxyFix(app.wsgi_app, cfg.server.trusted_proxies)
     app.config["MAX_CONTENT_LENGTH"] = MAX_REQUEST_BYTES
     # Revalidate static files on every load (cheap 304s) so an upgrade is never masked by a stale cache.
     app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 0

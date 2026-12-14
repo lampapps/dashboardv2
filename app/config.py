@@ -82,6 +82,15 @@ class ServerConfig(_Model):
     port: int = Field(5002, ge=1, le=65535)
     workers: int = Field(2, ge=1, le=16)
     threads: int = Field(2, ge=1, le=32)
+    # Reverse proxies (Caddy, nginx) whose X-Forwarded-For is believed; everyone else's is ignored.
+    trusted_proxies: list[str] = Field(default_factory=list)
+
+    @field_validator("trusted_proxies")
+    @classmethod
+    def _valid_proxies(cls, value: list) -> list:
+        for item in value:
+            ipaddress.ip_address(item)
+        return value
 
 
 class Drive(_Model):
