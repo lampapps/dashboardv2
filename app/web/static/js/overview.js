@@ -29,7 +29,7 @@ const nowEstimate = () => Date.now() / 1000 + state.clockOffset;
 const activityChart = createActivityChart($("c-activity"), $("activity-note"));
 const jobsTable = createJobsTable({
   table: $("jobs"), body: $("jobs-body"), empty: $("jobs-empty"), count: $("jobs-count"),
-  getTz: () => state.tz, showHost: true,
+  getTz: () => state.tz, showAgent: true,
 });
 
 // ---------------------------------------------------------------- summary cards and banners

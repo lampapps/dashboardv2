@@ -113,10 +113,10 @@ table.jobs { width: 100%; border-collapse: collapse; font-size: .9rem; }
 th[aria-sort="ascending"] .sort::after { content: " \25B2"; font-size: .7em; }
 th[aria-sort="descending"] .sort::after { content: " \25BC"; font-size: .7em; }
 .job-name { font-weight: 600; overflow-wrap: break-word; }
-.jobs td.col-host, .jobs td.col-job { min-width: 9rem; }
-.jobs.no-host .col-host { display: none; }
-a.host-name { color: var(--text); font-weight: 600; overflow-wrap: anywhere; }
-a.host-name:hover { color: var(--accent); }
+.jobs td.col-agent, .jobs td.col-job { min-width: 9rem; }
+.jobs.no-agent .col-agent { display: none; }
+a.job-agent { color: var(--text); font-weight: 600; overflow-wrap: anywhere; }
+a.job-agent:hover { color: var(--accent); }
 .jobs tbody tr.group-row:hover { background: transparent; }
 .group-row td { background: var(--bg); padding: .4rem .6rem; }
 .group-name { font-weight: 700; margin-right: .6rem; }
@@ -183,10 +183,10 @@ a.pill { text-decoration: none; }
   .jobs thead { display: none; }
   .jobs tbody tr { border-bottom: 1px solid var(--border); padding: .4rem 0; }
   .jobs td { border: 0; padding: .15rem .6rem; }
-  .jobs td.col-host { order: 0; }
+  .jobs td.col-agent { order: 0; }
   .jobs tr:not(.group-row) { display: flex; flex-direction: column; }
   .jobs td.col-job { order: -1; }
-  .jobs.no-host .col-host { display: none; }
+  .jobs.no-agent .col-agent { display: none; }
 }
 @media (max-width: 520px) { .value { font-size: 1.6rem; } }
 

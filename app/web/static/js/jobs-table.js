@@ -3,13 +3,14 @@ import {
   el, setText, setClass, setStyle, setTitle, setHidden, setData, readStore, writeStore, reconcile,
   fmtDateTime, fmtShort, fmtDuration,
 } from "./ui.js";
-import { bucketOf, hostHref, jobHref, groupBy, groupKey, setTypeBadge, typeOf, NO_TYPE_LABEL } from "./shared.js";
+import { agentHref, bucketOf, hostHref, jobHref, groupBy, groupKey, setTypeBadge, typeOf, NO_TYPE_LABEL } from "./shared.js";
 
 // Lower rank sorts first when ordering by status, so problems rise to the top.
 const ATTENTION_RANK = { failed: 0, running: 1, stopped: 2, other: 3, purged: 4, success: 5 };
 
 const SORTERS = {
   host: (a, b) => a.host.localeCompare(b.host) || a.job_name.localeCompare(b.job_name) || a.agent.localeCompare(b.agent),
+  agent: (a, b) => a.agent.localeCompare(b.agent) || a.job_name.localeCompare(b.job_name) || a.host.localeCompare(b.host),
   job: (a, b) => a.job_name.localeCompare(b.job_name) || a.host.localeCompare(b.host) || a.agent.localeCompare(b.agent),
   last: (a, b) => a.last_started_at - b.last_started_at,
   next: (a, b) => (a.next_event_at ?? Infinity) - (b.next_event_at ?? Infinity),
@@ -39,9 +40,9 @@ export function totalsText(counts) {
 
 function createRow() {
   const tr = el("tr");
-  const host = el("td", "col-host");
-  const hostLink = el("a", "host-name block-link");
-  host.append(hostLink);
+  const agent = el("td", "col-agent");
+  const agentLink = el("a", "job-agent block-link");
+  agent.append(agentLink);
   const job = el("td", "col-job");
   const jobLink = el("a", "job-name");
   const typeBadge = el("span", "badge");
@@ -69,8 +70,8 @@ function createRow() {
   const pips = el("div", "pips");
   recent.append(pips);
 
-  tr.append(host, job, last, next, recent);
-  tr._refs = { hostLink, jobLink, typeBadge, pill, when, lastDetail, lastError, progress, bar, nextTime, nextRel, pips, pipSig: "" };
+  tr.append(agent, job, last, next, recent);
+  tr._refs = { agentLink, jobLink, typeBadge, pill, when, lastDetail, lastError, progress, bar, nextTime, nextRel, pips, pipSig: "" };
   return tr;
 }
 
@@ -108,9 +109,9 @@ function updateGroupRow(tr, group, collapsed) {
 function updateRow(tr, job, tz) {
   const r = tr._refs;
   const bucket = bucketOf(job.last_status);
-  setText(r.hostLink, job.host);
-  if (r.hostLink.getAttribute("href") !== hostHref(job.host)) r.hostLink.href = hostHref(job.host);
-  setTitle(r.hostLink, job.agent === job.host ? "" : `Agent ${job.agent}`);
+  setText(r.agentLink, job.agent);
+  if (r.agentLink.getAttribute("href") !== agentHref(job.agent_id)) r.agentLink.href = agentHref(job.agent_id);
+  setTitle(r.agentLink, `Host ${job.host}`);
   setTypeBadge(r.typeBadge, typeOf(job));
   setText(r.jobLink, job.job_name || "(unnamed)");
   if (r.jobLink.getAttribute("href") !== jobHref(job.agent_id, job.job_key)) r.jobLink.href = jobHref(job.agent_id, job.job_key);
@@ -156,9 +157,9 @@ function updateRow(tr, job, tz) {
 }
 
 // Wires sorting on the table's [data-sort] buttons and renders rows into `body`.
-// With showHost false (a page about one host or agent) the Host column is hidden.
-export function createJobsTable({ table, body, empty, count, getTz, showHost = true }) {
-  table.classList.toggle("no-host", !showHost);
+// With showAgent false (a page about one host or agent) the Agent column is hidden.
+export function createJobsTable({ table, body, empty, count, getTz, showAgent = true }) {
+  table.classList.toggle("no-agent", !showAgent);
   const state = {
     jobs: [],
     filter: "",
@@ -166,8 +167,8 @@ export function createJobsTable({ table, body, empty, count, getTz, showHost = t
     type: "",
     group: "none",
     collapsed: new Set(readCollapsed()),
-    // "agent" is the key stored before the column was renamed to Host.
-    sort: { key: { agent: "host" }[readStore("sortKey")] || readStore("sortKey") || "last", dir: readStore("sortDir") || "desc" },
+    // "host" is the key stored before the column became Agent.
+    sort: { key: { host: "agent" }[readStore("sortKey")] || readStore("sortKey") || "last", dir: readStore("sortDir") || "desc" },
   };
 
   function readCollapsed() {
