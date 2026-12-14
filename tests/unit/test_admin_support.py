@@ -129,6 +129,17 @@ class TestChecks:
         settings.ENV_PATH.chmod(0o600)
         assert checks.check_file(entry)["state"] == "ok"
 
+    def test_env_readable_by_the_service_group_is_the_expected_layout(self, home, monkeypatch):
+        entry = next(e for e in checks.managed_files() if e["key"] == "env")
+        settings.ENV_PATH.write_text("A=1\n")
+        settings.ENV_PATH.chmod(0o640)
+        monkeypatch.setattr(checks, "_service_gid", lambda: settings.ENV_PATH.stat().st_gid)
+        assert checks.check_file(entry)["state"] == "ok"
+        settings.ENV_PATH.chmod(0o660)
+        assert checks.check_file(entry)["state"] == "warn"
+        settings.ENV_PATH.chmod(0o604)
+        assert checks.check_file(entry)["state"] == "warn"
+
     def test_world_readable_agents_file_is_flagged(self, home):
         config.add_agent("a")
         entry = next(e for e in checks.managed_files() if e["key"] == "agents")

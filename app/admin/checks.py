@@ -1,10 +1,11 @@
 """State and validation of the files an administrator edits: config.yaml, agents.yaml and .env."""
 
+import pwd
 import stat
 from pathlib import Path
 from typing import Optional
 
-from .. import config, settings
+from .. import config, perms, settings
 
 EXAMPLE_NAME = "config.example.yaml"
 
@@ -48,9 +49,21 @@ def check_file(entry: dict) -> dict:
         return {"state": "error", "message": f"cannot read {path}: {exc}"}
     if entry["key"] in ("env", "agents") and path.stat().st_mode & 0o007:
         return {"state": "warn", "message": f"{message}; readable by all users (chmod 640 or 600)"}
-    if entry["key"] == "env" and path.stat().st_mode & 0o070:
-        return {"state": "warn", "message": f"{message}; readable by the group (chmod 600 is safer)"}
+    if entry["key"] == "env":
+        info = path.stat()
+        if info.st_mode & 0o020:
+            return {"state": "warn", "message": f"{message}; writable by the group (chmod 640)"}
+        # root:<service group> 0640 is the layout the installer sets, so only other groups are a concern
+        if info.st_mode & 0o040 and info.st_gid != _service_gid():
+            return {"state": "warn", "message": f"{message}; readable by the group (chmod 600 is safer)"}
     return {"state": "ok", "message": message}
+
+
+def _service_gid() -> Optional[int]:
+    try:
+        return pwd.getpwnam(perms.service_user()).pw_gid
+    except KeyError:
+        return None
 
 
 def starter_text(entry: dict) -> Optional[str]:
