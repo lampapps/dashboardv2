@@ -84,7 +84,7 @@ class TestStartup:
         async def scenario(app, pilot):
             tabs = app.query_one(TabbedContent)
             assert tabs.active == "agents"
-            for key, tab in (("2", "files"), ("3", "database"), ("4", "diagnostics"), ("5", "service"), ("1", "agents")):
+            for key, tab in (("2", "status"), ("3", "files"), ("4", "database"), ("5", "diagnostics"), ("6", "service"), ("7", "docs"), ("1", "agents")):
                 await pilot.press(key)
                 await pilot.pause(0.1)
                 assert tabs.active == tab
@@ -362,7 +362,7 @@ class TestFiles:
 
     def test_lists_the_three_files_with_their_state(self, home):
         async def scenario(app, pilot):
-            await open_tab(pilot, "2")
+            await open_tab(pilot, "3")
             await wait_for(pilot, lambda: len(table_rows(app, "files-table")) == 3)
             rows = {r[0]: r[1] for r in table_rows(app, "files-table")}
             assert rows == {"config.yaml": "OK", "agents.yaml": "missing", ".env": "missing"}
@@ -373,7 +373,7 @@ class TestFiles:
         settings.CONFIG_PATH.write_text(self.INVALID)
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "2")
+            await open_tab(pilot, "3")
             await wait_for(pilot, lambda: table_rows(app, "files-table")[:1] and table_rows(app, "files-table")[0][1] == "INVALID")
             assert "server.prot" in str(app.query_one("#files-detail", Static).render())
 
@@ -383,7 +383,7 @@ class TestFiles:
         editor.script = [self.VALID]
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "2")
+            await open_tab(pilot, "3")
             await wait_for(pilot, lambda: table_rows(app, "files-table"))
             app.query_one(FilesPane).query_one("#edit", Button).press()
             await wait_dialog(pilot, app, "config.yaml changed")
@@ -397,7 +397,7 @@ class TestFiles:
         editor.script = [self.VALID]
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "2")
+            await open_tab(pilot, "3")
             await wait_for(pilot, lambda: table_rows(app, "files-table"))
             app.query_one(FilesPane).query_one("#edit", Button).press()
             await wait_dialog(pilot, app, "config.yaml changed")
@@ -412,7 +412,7 @@ class TestFiles:
         before = settings.CONFIG_PATH.read_text()
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "2")
+            await open_tab(pilot, "3")
             await wait_for(pilot, lambda: table_rows(app, "files-table"))
             app.query_one(FilesPane).query_one("#edit", Button).press()
             await wait_for(pilot, lambda: editor.launches)
@@ -427,7 +427,7 @@ class TestFiles:
         editor.script = [self.INVALID]
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "2")
+            await open_tab(pilot, "3")
             await wait_for(pilot, lambda: table_rows(app, "files-table"))
             app.query_one(FilesPane).query_one("#edit", Button).press()
             await wait_dialog(pilot, app, "config.yaml is not valid")
@@ -443,7 +443,7 @@ class TestFiles:
         editor.script = [self.INVALID, self.VALID]
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "2")
+            await open_tab(pilot, "3")
             await wait_for(pilot, lambda: table_rows(app, "files-table"))
             app.query_one(FilesPane).query_one("#edit", Button).press()
             await wait_dialog(pilot, app, "config.yaml is not valid")
@@ -458,7 +458,7 @@ class TestFiles:
         editor.script = [self.INVALID]
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "2")
+            await open_tab(pilot, "3")
             await wait_for(pilot, lambda: table_rows(app, "files-table"))
             app.query_one(FilesPane).query_one("#edit", Button).press()
             await wait_dialog(pilot, app, "config.yaml is not valid")
@@ -473,7 +473,7 @@ class TestFiles:
         editor.script = [f"agents:\n- id: {aid('other')}\n  name: other\n  key_hash: " + "a" * 64 + "\n"]
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "2")
+            await open_tab(pilot, "3")
             await wait_for(pilot, lambda: table_rows(app, "files-table"))
             app.query_one("#files-table", DataTable).focus()
             await pilot.press("down")
@@ -492,7 +492,7 @@ class TestFiles:
         editor.script = [example + "# edited\n"]
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "2")
+            await open_tab(pilot, "3")
             await wait_for(pilot, lambda: table_rows(app, "files-table"))
             app.query_one(FilesPane).query_one("#edit", Button).press()
             await wait_dialog(pilot, app, "config.yaml changed")
@@ -514,7 +514,7 @@ class TestFiles:
         editor.error = EditorError("no editor found; set the EDITOR environment variable")
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "2")
+            await open_tab(pilot, "3")
             await wait_for(pilot, lambda: table_rows(app, "files-table"))
             app.query_one(FilesPane).query_one("#edit", Button).press()
             await wait_dialog(pilot, app, "Error")
@@ -525,7 +525,7 @@ class TestFiles:
 
     def test_validate_all_reports_every_file(self, home):
         async def scenario(app, pilot):
-            await open_tab(pilot, "2")
+            await open_tab(pilot, "3")
             await wait_for(pilot, lambda: table_rows(app, "files-table"))
             app.query_one(FilesPane).query_one("#validate", Button).press()
             await wait_dialog(pilot, app, "Validation")
@@ -560,7 +560,7 @@ def count_runs():
 class TestDatabase:
     def test_without_a_database_it_offers_to_create_one(self, home):
         async def scenario(app, pilot):
-            await open_tab(pilot, "3")
+            await open_tab(pilot, "4")
             await wait_for(pilot, lambda: "No database yet" in str(app.query_one("#db-info", Static).render()))
             db_button(app, "migrate").press()
             await wait_dialog(pilot, app, "Database")
@@ -573,7 +573,7 @@ class TestDatabase:
         add_run()
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "3")
+            await open_tab(pilot, "4")
             await wait_for(pilot, lambda: table_rows(app, "db-tables"))
             info = str(app.query_one("#db-info", Static).render())
             assert f"Schema version: {db.SCHEMA_VERSION}" in info and "Integrity: not checked" in info
@@ -585,7 +585,7 @@ class TestDatabase:
         db.init_db()
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "3")
+            await open_tab(pilot, "4")
             db_button(app, "backup").press()
             await wait_dialog(pilot, app, "Back up the database")
             await press(pilot, app, "save")
@@ -601,7 +601,7 @@ class TestDatabase:
         (target / "x.sqlite").write_text("keep me")
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "3")
+            await open_tab(pilot, "4")
             db_button(app, "backup").press()
             await wait_dialog(pilot, app, "Back up the database")
             fill(app, file=str(target / "x.sqlite"))
@@ -615,7 +615,7 @@ class TestDatabase:
         db.init_db()
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "3")
+            await open_tab(pilot, "4")
             db_button(app, "check").press()
             await wait_for(pilot, lambda: "Integrity: ok" in str(app.query_one("#db-info", Static).render()))
 
@@ -625,7 +625,7 @@ class TestDatabase:
         db.init_db()
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "3")
+            await open_tab(pilot, "4")
             db_button(app, "vacuum").press()
             await wait_dialog(pilot, app, "Vacuum")
             await press(pilot, app, "ok")
@@ -639,7 +639,7 @@ class TestDatabase:
         add_run()
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "3")
+            await open_tab(pilot, "4")
             db_button(app, "reset").press()
             await wait_dialog(pilot, app, "Reset the database")
             assert app.screen.query_one("#ok", Button).disabled is True
@@ -660,7 +660,7 @@ class TestDatabase:
         add_run()
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "3")
+            await open_tab(pilot, "4")
             db_button(app, "reset").press()
             await wait_dialog(pilot, app, "Reset the database")
             await press(pilot, app, "cancel")
@@ -677,7 +677,7 @@ class TestDatabase:
         add_run(job="after")
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "3")
+            await open_tab(pilot, "4")
             db_button(app, "restore").press()
             await wait_dialog(pilot, app, "Restore from which backup?")
             await pilot.press("enter")
@@ -698,7 +698,7 @@ class TestDatabase:
         junk.write_text("nope")
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "3")
+            await open_tab(pilot, "4")
             db_button(app, "restore").press()
             await wait_dialog(pilot, app, "Restore from which backup?")
             app.screen.query_one("#custom", Input).value = str(junk)
@@ -714,7 +714,7 @@ class TestDatabase:
         add_run("a", "J2")
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "3")
+            await open_tab(pilot, "4")
             db_button(app, "delete_runs").press()
             await wait_dialog(pilot, app, "Delete stored runs for...")
             await pilot.press("down", "enter")                 # "a / J1" under "a: all 2 run(s)"
@@ -733,7 +733,7 @@ class TestDatabase:
         add_run("a", "J2")
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "3")
+            await open_tab(pilot, "4")
             db_button(app, "delete_runs").press()
             await wait_dialog(pilot, app, "Delete stored runs for...")
             await pilot.press("enter")
@@ -746,7 +746,7 @@ class TestDatabase:
 
     def _open_run_picker(self, app, pilot):
         async def go():
-            await open_tab(pilot, "3")
+            await open_tab(pilot, "4")
             db_button(app, "delete_runs").press()
             await wait_dialog(pilot, app, "Delete stored runs for...")
             await pilot.press("down", "enter")
@@ -869,7 +869,7 @@ class TestDatabase:
         conn.close()
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "3")
+            await open_tab(pilot, "4")
             db_button(app, "purge_storage").press()
             await wait_dialog(pilot, app, "Purge storage samples for...")
             await pilot.press("enter")
@@ -881,7 +881,7 @@ class TestDatabase:
 
     def test_actions_need_a_current_database(self, home):
         async def scenario(app, pilot):
-            await open_tab(pilot, "3")
+            await open_tab(pilot, "4")
             db_button(app, "vacuum").press()
             await wait_dialog(pilot, app, "Error")
 
@@ -895,7 +895,7 @@ class TestDiagnostics:
         config.set_agent_enabled("nas1", False)
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "4")
+            await open_tab(pilot, "5")
             app.query_one(DiagnosticsPane).query_one("#key", Button).press()
             await wait_dialog(pilot, app, "Which agent has this key?")
             fill(app, key=key)
@@ -909,7 +909,7 @@ class TestDiagnostics:
         config.add_agent("nas1")
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "4")
+            await open_tab(pilot, "5")
             app.query_one(DiagnosticsPane).query_one("#key", Button).press()
             await wait_dialog(pilot, app, "Which agent has this key?")
             fill(app, key="0" * 40)
@@ -920,7 +920,7 @@ class TestDiagnostics:
 
     def test_tick_asks_then_lists_every_task(self, home):
         async def scenario(app, pilot):
-            await open_tab(pilot, "4")
+            await open_tab(pilot, "5")
             app.query_one(DiagnosticsPane).query_one("#tick", Button).press()
             await wait_dialog(pilot, app, "Run the periodic tasks")
             await press(pilot, app, "ok")
@@ -934,7 +934,7 @@ class TestDiagnostics:
 
     def test_cancelling_the_tick_runs_nothing(self, home):
         async def scenario(app, pilot):
-            await open_tab(pilot, "4")
+            await open_tab(pilot, "5")
             app.query_one(DiagnosticsPane).query_one("#tick", Button).press()
             await wait_dialog(pilot, app, "Run the periodic tasks")
             await press(pilot, app, "cancel")
@@ -951,7 +951,7 @@ class TestDiagnostics:
         conn.close()
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "4")
+            await open_tab(pilot, "5")
             app.query_one(DiagnosticsPane).query_one("#meta", Button).press()
             await wait_for(pilot, lambda: "last_tick_ts = 1" in log_text(app))
 
@@ -959,7 +959,7 @@ class TestDiagnostics:
 
     def test_testmail_says_when_email_is_not_configured(self, home):
         async def scenario(app, pilot):
-            await open_tab(pilot, "4")
+            await open_tab(pilot, "5")
             app.query_one(DiagnosticsPane).query_one("#testmail", Button).press()
             await wait_for(pilot, lambda: "email is not configured" in log_text(app))
 
@@ -971,7 +971,7 @@ class TestDiagnostics:
         monkeypatch.setattr(mailer, "send", lambda email, subject, text, html: sent.append(subject) or True)
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "4")
+            await open_tab(pilot, "5")
             app.query_one(DiagnosticsPane).query_one("#testmail", Button).press()
             await wait_for(pilot, lambda: "sent to a@example.com" in log_text(app))
 
@@ -985,7 +985,7 @@ class TestDiagnostics:
         monkeypatch.setattr(mailer, "send", lambda email, subject, text, html: sent.append(subject) or True)
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "4")
+            await open_tab(pilot, "5")
             app.query_one(DiagnosticsPane).query_one("#digest", Button).press()
             await wait_dialog(pilot, app, "Send the digest")
             assert "Subject: JABS digest" in log_text(app)
@@ -1003,7 +1003,7 @@ class TestDiagnostics:
         monkeypatch.setattr(mailer, "send", lambda email, subject, text, html: sent.append(subject) or True)
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "4")
+            await open_tab(pilot, "5")
             app.query_one(DiagnosticsPane).query_one("#alert", Button).press()
             await wait_dialog(pilot, app, "Preview the offline alert for...")
             await pilot.press("enter")
@@ -1025,7 +1025,7 @@ class TestDiagnostics:
         conn.close()
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "4")
+            await open_tab(pilot, "5")
             app.query_one(DiagnosticsPane).query_one("#orphans", Button).press()
             await wait_for(pilot, lambda: "gone-id" in log_text(app))
 
@@ -1036,7 +1036,7 @@ class TestDiagnostics:
         monkeypatch.setattr(AdminApp, "run_external", lambda self, func: ran.append(func))
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "4")
+            await open_tab(pilot, "5")
             app.query_one(DiagnosticsPane).query_one("#dev_server", Button).press()
             await wait_dialog(pilot, app, "Run the development server")
             await press(pilot, app, "ok")
@@ -1063,7 +1063,7 @@ class TestService:
 
     def test_lists_the_three_units(self, home, units):
         async def scenario(app, pilot):
-            await open_tab(pilot, "5")
+            await open_tab(pilot, "6")
             await wait_for(pilot, lambda: len(table_rows(app, "units")) == 3)
             assert [r[0] for r in table_rows(app, "units")] == [
                 "jabs-dashboard-v2.service", "jabs-dashboard-v2-tick.service", "jabs-dashboard-v2-tick.timer"]
@@ -1073,7 +1073,7 @@ class TestService:
 
     def test_restart_asks_first(self, home, units):
         async def scenario(app, pilot):
-            await open_tab(pilot, "5")
+            await open_tab(pilot, "6")
             await wait_for(pilot, lambda: table_rows(app, "units"))
             app.query_one(ServicePane).query_one("#restart", Button).press()
             await wait_dialog(pilot, app, "Restart jabs-dashboard-v2.service")
@@ -1089,7 +1089,7 @@ class TestService:
 
     def test_start_does_not_ask(self, home, units):
         async def scenario(app, pilot):
-            await open_tab(pilot, "5")
+            await open_tab(pilot, "6")
             await wait_for(pilot, lambda: table_rows(app, "units"))
             app.query_one("#units", DataTable).focus()
             await pilot.press("down", "down")                  # the timer
@@ -1105,7 +1105,7 @@ class TestService:
         monkeypatch.setattr(AdminApp, "run_systemctl", failing)
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "5")
+            await open_tab(pilot, "6")
             await wait_for(pilot, lambda: table_rows(app, "units"))
             app.query_one(ServicePane).query_one("#start", Button).press()
             await wait_dialog(pilot, app, "Error")
@@ -1117,7 +1117,7 @@ class TestService:
         monkeypatch.setattr(service, "available", lambda: False)
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "5")
+            await open_tab(pilot, "6")
             await wait_for(pilot, lambda: "systemd is not available" in str(app.query_one("#service-note", Static).render()))
 
         drive(scenario)
@@ -1127,7 +1127,7 @@ class TestService:
         monkeypatch.setattr(service, "detect_base", lambda override=None: None)
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "5")
+            await open_tab(pilot, "6")
             await wait_for(pilot, lambda: "--unit" in str(app.query_one("#service-note", Static).render()))
 
         drive(scenario)
@@ -1151,7 +1151,7 @@ class TestServiceUpdate:
         monkeypatch.setattr(update, "check", lambda: {"available": False, "version": "0.7.0", "latest": "v0.7.0"})
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "5")
+            await open_tab(pilot, "6")
             await wait_for(pilot, lambda: table_rows(app, "units"))
             app.query_one(ServicePane).query_one("#update", Button).press()
             await wait_dialog(pilot, app, "Update")
@@ -1170,7 +1170,7 @@ class TestServiceUpdate:
         monkeypatch.setattr(AdminApp, "run_update", run_update)
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "5")
+            await open_tab(pilot, "6")
             await wait_for(pilot, lambda: table_rows(app, "units"))
             app.query_one(ServicePane).query_one("#update", Button).press()
             await wait_dialog(pilot, app, "Update")
@@ -1195,7 +1195,7 @@ class TestServiceUpdate:
         monkeypatch.setattr(AdminApp, "run_update", run_update)
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "5")
+            await open_tab(pilot, "6")
             await wait_for(pilot, lambda: table_rows(app, "units"))
             app.query_one(ServicePane).query_one("#update", Button).press()
             await wait_dialog(pilot, app, "Update")
@@ -1212,10 +1212,22 @@ class TestServiceUpdate:
         monkeypatch.setattr(update, "check", failing)
 
         async def scenario(app, pilot):
-            await open_tab(pilot, "5")
+            await open_tab(pilot, "6")
             await wait_for(pilot, lambda: table_rows(app, "units"))
             app.query_one(ServicePane).query_one("#update", Button).press()
             await wait_dialog(pilot, app, "Error")
             assert "ls-remote failed" in dialog_text(app)
+
+        drive(scenario)
+
+
+class TestStatusTab:
+    def test_lists_the_install_state(self, home):
+        async def scenario(app, pilot):
+            await open_tab(pilot, "2")
+            await wait_for(pilot, lambda: table_rows(app, "status-table"))
+            rows = dict(map(tuple, table_rows(app, "status-table")))
+            assert rows["Version"] == settings.VERSION
+            assert rows["Install"] == str(home)
 
         drive(scenario)

@@ -242,6 +242,11 @@ class TestHttp:
         assert client.get(f"/agents/{'0' * 8}-0000-0000-0000-{'0' * 12}").status_code == 404
         assert client.get("/agents/-bad").status_code == 404
 
+    def test_unknown_page_is_html_404_but_api_stays_plain(self, client):
+        page = client.get("/nope")
+        assert page.status_code == 404 and "Page not found" in page.get_data(as_text=True)
+        assert "Page not found" not in client.get("/api/ui/nope").get_data(as_text=True)
+
 
 def test_every_status_bucket_has_a_filter():
     assert set(activity.BUCKET_STATUSES) == {"success", "purged", "failed", "stopped", "running"}

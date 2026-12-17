@@ -44,7 +44,7 @@ To move to a newer release later: `jabs-dashboard update` (see [Updating](docs/u
 | [Update notices](docs/update-notices.md) | How the dashboard learns about new releases of itself and the agents, and where it shows them |
 | [Configuration](docs/configuration.md) | Config files, secrets, agents |
 | [Usage](docs/usage.md) | Web pages, every command, periodic tasks |
-| [Admin console](docs/admin-console.md) | The six tabs; it runs as root |
+| [Admin console](docs/admin-console.md) | The seven tabs; it runs as root |
 | [Email alerts](docs/email-alerts.md) | Offline alerts and the digest |
 | [How it works](docs/how-it-works.md) | Agent API summary, identity, hosts, up and down, file layout |
 | [Agent API guide](docs/AGENTS_API_GUIDE.md) | The reference for writing or changing an agent client |

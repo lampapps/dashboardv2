@@ -5,7 +5,7 @@ from contextlib import closing
 from typing import Optional
 from urllib.parse import urlparse
 
-from flask import Flask, jsonify
+from flask import Flask, jsonify, render_template, request
 
 from .. import db, releases, settings
 from ..agents import AgentRegistry
@@ -65,6 +65,17 @@ def create_app(cfg: Optional[Config] = None) -> Flask:
         return jsonify({"status": "ok", "version": settings.VERSION, "tick_age_s": tick_age,
                         "latest_version": notice["latest"] if notice else None,
                         "update_available": bool(notice and notice["available"])})
+
+    @app.get("/favicon.ico")
+    def favicon():
+        return app.send_static_file("img/favicon.ico")
+
+    @app.errorhandler(404)
+    def not_found(error):
+        """A friendly page for browsers; the API keeps Flask's plain 404 so agents see no HTML."""
+        if request.path.startswith("/api/"):
+            return error
+        return render_template("404.html", version=settings.VERSION, page=None), 404
 
     @app.context_processor
     def dashboard_update():

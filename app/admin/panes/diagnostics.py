@@ -34,7 +34,7 @@ def _run_dev_server() -> None:
 
 class DiagnosticsPane(Pane):
     TAB_ID = "diagnostics"
-    TAB_TITLE = "4 Diagnostics"
+    TAB_TITLE = "5 Diagnostics"
     ACTIONS = {
         "tick": "do_tick", "testmail": "do_testmail", "web": "do_dev_server", "meta": "do_meta",
         "orphans": "do_orphans",

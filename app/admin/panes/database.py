@@ -21,7 +21,7 @@ RUN_LIST_LIMIT = 500
 
 class DatabasePane(Pane):
     TAB_ID = "database"
-    TAB_TITLE = "3 Database"
+    TAB_TITLE = "4 Database"
     ACTIONS = {
         "initdb": "do_migrate", "backup": "do_backup", "restore": "do_restore", "vacuum": "do_vacuum",
         "check-db": "do_check", "reset": "do_reset", "runs.delete": "do_delete_runs", "runs.list": "do_delete_runs",

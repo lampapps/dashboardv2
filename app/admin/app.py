@@ -58,11 +58,12 @@ class AdminApp(App):
         Binding("q", "quit", "Quit"),
         Binding("r", "refresh_pane", "Refresh"),
         Binding("1", "tab('agents')", "Agents", show=False),
-        Binding("2", "tab('files')", "Config", show=False),
-        Binding("3", "tab('database')", "Database", show=False),
-        Binding("4", "tab('diagnostics')", "Diagnostics", show=False),
-        Binding("5", "tab('service')", "Service", show=False),
-        Binding("6", "tab('docs')", "Docs", show=False),
+        Binding("2", "tab('status')", "Status", show=False),
+        Binding("3", "tab('files')", "Config", show=False),
+        Binding("4", "tab('database')", "Database", show=False),
+        Binding("5", "tab('diagnostics')", "Diagnostics", show=False),
+        Binding("6", "tab('service')", "Service", show=False),
+        Binding("7", "tab('docs')", "Docs", show=False),
     ]
 
     def __init__(self, unit: Optional[str] = None, capture: Optional[Capture] = None):

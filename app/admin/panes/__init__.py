@@ -6,5 +6,6 @@ from .diagnostics import DiagnosticsPane
 from .docs import DocsPane
 from .files import FilesPane
 from .service import ServicePane
+from .status import StatusPane
 
-PANES = [AgentsPane, FilesPane, DatabasePane, DiagnosticsPane, ServicePane, DocsPane]
+PANES = [AgentsPane, StatusPane, FilesPane, DatabasePane, DiagnosticsPane, ServicePane, DocsPane]

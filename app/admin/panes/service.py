@@ -36,7 +36,7 @@ def _update_note() -> str:
 
 class ServicePane(Pane):
     TAB_ID = "service"
-    TAB_TITLE = "5 Service"
+    TAB_TITLE = "6 Service"
     ACTIONS = {"service.start": "do_start", "service.stop": "do_stop", "service.restart": "do_restart",
                "service.live": "do_live", "service.older": "do_older", "service.install": "do_install", "service.update": "do_update"}
     BINDINGS = [
